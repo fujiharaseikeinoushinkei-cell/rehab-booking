@@ -2205,7 +2205,7 @@ async function renderTopAvailabilityCalendar(){
     const ds=`${topCalYear}-${String(topCalMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const date=parseLocalDate(ds);
     const isPast=date<TODAY;
-    const isHolidayDay=(isHoliday(ds)||date.getDay()===0)&&!hasSpecialBusinessDay(ds,topCalTherapist); // 臨時営業日は休診日より優先
+    const isHolidayDay=isDayOff(ds)&&!hasSpecialBusinessDay(ds,topCalTherapist); // 祝日・通常営業時間設定の全休・日曜を休み表示。臨時営業日は優先
     const hasOpen=topCalHasOpen(ds,topCalTherapist);
     let cls='top-cal-cell';
     // 選択中の担当がPT休暇（全日）の日は、休診日と同じ「休」の表示にする
@@ -4269,17 +4269,17 @@ function parseLocalDate(ds){
 function renderHolidays(){
   const el=document.getElementById('holiday-list');
   if(!holidayData.length){el.innerHTML='<div class="empty">休診日の登録はありません</div>';return;}
-  const periodLabel={'full':'全日休診','am':'午前休診','pm':'午後休診'};
+  const periodLabel={'full':'全休','am':'午前休','pm':'午後休'};
   let html='';
   [...holidayData].sort((a,b)=>a.holiday_date.localeCompare(b.holiday_date)).forEach(hd=>{
     const d=parseLocalDate(hd.holiday_date);
-    const m=d.getMonth()+1,day=d.getDate(),wd=DAY_NAMES[d.getDay()];
-    const pl=periodLabel[hd.period||'full']||'全日休診';
+    const y=d.getFullYear(),m=d.getMonth()+1,day=d.getDate();
+    const pl=periodLabel[hd.period||'full']||'全休';
     html+=`<div class="card" style="display:flex;align-items:center;gap:10px">
       <div style="flex:1">
-        <span style="font-size:14px;font-weight:500">${m}月${day}日（${wd}）</span>
-        <span class="badge badge-warn" style="margin-left:6px">${hd.label||''}</span>
-        <span class="badge badge-danger" style="margin-left:4px">${pl}</span>
+        <span style="font-size:14px;font-weight:500">${y}年${m}月${day}日</span>
+        <span class="badge badge-danger" style="margin-left:6px">${pl}</span>
+        <span class="badge badge-warn" style="margin-left:4px">${hd.label||''}</span>
       </div>
       <button class="btn btn-sm btn-danger" onclick="deleteHoliday('${hd.holiday_date}')">削除</button>
     </div>`;
