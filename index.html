@@ -901,6 +901,7 @@ let patients={};
 let patientMypageNotes={}; // 患者マイページのURL・文章ノート（患者IDごと）
 let bookings={};       // {date:{staffId:{time:pid|null}, ...}}
 let bookingStatuses={}; // {date:{staffId:{time:'reserved'|'done'|'cancelled'|'transfer'}}}
+let completedRehabBookings=[]; // 算定期限後の実施済リハビリ判定用（全期間）
 let bookingUnits={}; // {date:{staffId:{time:1|2}}} 1単位(20分)か2単位(40分/通常)かを記録
 let notifications=[];
 let settings={start:"",end:"",tstart:"",tend:""};
@@ -1472,7 +1473,7 @@ async function loadAllData(){
   // 並列でまとめて取得（速度改善）
   const from=dateStr(addDays(TODAY,-7)),to=dateStr(addDays(TODAY,60));
 
-  const [srRes,sdRes,hdRes,ldRes,pdRes,brRes,ndRes,spRes]=await Promise.all([
+  const [srRes,sdRes,hdRes,ldRes,pdRes,brRes,doneBrRes,ndRes,spRes]=await Promise.all([
     sb.from('system_settings').select('*'),
     sb.from('slot_definitions').select('*').eq('is_active',true),
     sb.from('holidays').select('holiday_date,label,period'),
@@ -1480,6 +1481,8 @@ async function loadAllData(){
     sb.from('patients').select('id,name,kana,dob,gender,disease,therapist,deadline,note'),
     sb.from('bookings').select('booking_date,time_slot,therapist,patient_id,status,unit')
       .gte('booking_date',from).lte('booking_date',to),
+    // 算定期限後の実施済履歴を期間に関係なく確認するため、実施済予約を別途取得
+    sb.from('bookings').select('booking_date,patient_id,status').eq('status','done'),
     sb.from('notifications').select('id,message,created_at,operator')
       .eq('dismissed',false).order('created_at',{ascending:false}).limit(40),
     sb.from('special_business_days').select('*'),
@@ -1643,6 +1646,9 @@ async function loadAllData(){
     bookingStatuses[b.booking_date][b.therapist][normSlot]=b.status;
     bookingUnits[b.booking_date][b.therapist][normSlot]=b.unit||2;
   });
+
+  // 算定期限後の実施済リハビリ判定用（直近の表示用予約範囲外も含む）
+  completedRehabBookings=(doneBrRes.data||[]).filter(b=>b.status==='done');
 
   // notifications
   notifications=(ndRes.data||[]).map(n=>({id:n.id,text:n.message,time:fmtTime(n.created_at),operator:n.operator||'patient'}));
@@ -2357,15 +2363,12 @@ function renderTodaySchedule(){
         : String(patient.deadline||'').slice(0,10);
       if(!deadlineStr||deadlineStr>=ds)return;
       const status=bookingStatuses[ds]?.[th]?.[time]||'reserved';
-      if(!['reserved','done'].includes(status))return;
-      const hasDoneAfterDeadline=Object.entries(bookingStatuses).some(([bookingDate,therapistStatuses])=>{
-        if(bookingDate<=deadlineStr||bookingDate>=ds)return false;
-        return Object.entries(therapistStatuses||{}).some(([bookingTherapist,timeStatuses])=>
-          Object.entries(timeStatuses||{}).some(([bookingTime,bookingStatus])=>
-            bookingStatus==='done'&&String(bookings[bookingDate]?.[bookingTherapist]?.[bookingTime]||'')===patientId
-          )
-        );
-      });
+      // 本日の予定として未実施の予約のみ表示する
+      if(status!=='reserved')return;
+      // 算定期限翌日以降に一度でも実施済があれば対象外（本日分・直近7日より前も確認）
+      const hasDoneAfterDeadline=completedRehabBookings.some(b=>
+        String(b.patient_id||'')===patientId&&String(b.booking_date||'')>deadlineStr&&String(b.booking_date||'')<=ds
+      );
       if(!hasDoneAfterDeadline){
         seenRestartPatients.add(patientId);
         restartToday.push({name:patient.name||'不明',therapist:s.name});
