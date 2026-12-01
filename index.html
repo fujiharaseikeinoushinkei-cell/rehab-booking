@@ -1435,6 +1435,8 @@ let rehabBillingStartDates = {};
 let rehabRestartPatients = {};
 // 患者ごとのリハビリ歴（system_settingsで保持）
 let rehabHistoryPatients = {};
+// 管理画面「お知らせ」内の自由記載メモ（日付が変わっても保持）
+let adminDashboardMemos = [];
 async function saveRehabRestartPatients(){
   await dbSaveSetting('patient_rehab_restart_after_deadline', JSON.stringify(rehabRestartPatients));
 }
@@ -1533,6 +1535,12 @@ async function loadAllData(){
         const parsed=JSON.parse(r.value||'{}');
         patientMypageNotes=(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))?parsed:{};
       }catch(e){patientMypageNotes={};console.warn('患者ノートの読み込みに失敗しました',e);}
+    }
+    if(r.key==='admin_dashboard_memos'){
+      try{
+        const parsed=JSON.parse(r.value||'[]');
+        adminDashboardMemos=Array.isArray(parsed)?parsed.filter(x=>x&&typeof x==='object').map(x=>({id:String(x.id||('memo_'+Date.now())),text:String(x.text||'')})):[];
+      }catch(e){adminDashboardMemos=[];console.warn('管理画面メモの読み込みに失敗しました',e);}
     }
     if(r.key==='basic_booking_patterns'){ window.__basicBookingPatternsRaw=r.value||''; }
     if(r.key==='confirmed_special_business_days'){
@@ -2292,9 +2300,50 @@ function switchTab(prefix,name,el){
   if(name==='actuals'){renderActuals();}
 }
 
-function renderTodaySchedule(){
+let todayScheduleRenderSeq=0;
+function renderAdminDashboardMemos(){
+  const box=document.getElementById('admin-dashboard-memos');
+  if(!box)return;
+  box.innerHTML=adminDashboardMemos.length?adminDashboardMemos.map(m=>`
+    <div data-admin-memo-id="${escapeHtml(m.id)}" style="border:1px solid #E5E5EA;border-radius:8px;padding:7px;margin-bottom:7px;background:#fff">
+      <textarea rows="2" aria-label="メモ内容" placeholder="自由にメモを入力" style="width:100%;box-sizing:border-box;resize:vertical;border:1px solid #E5E5EA;border-radius:6px;padding:7px;font-size:12px;line-height:1.5">${escapeHtml(m.text)}</textarea>
+      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">
+        <button type="button" class="btn btn-sm btn-primary" onclick="saveAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">保存</button>
+        <button type="button" class="btn btn-sm" onclick="deleteAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">削除</button>
+      </div>
+    </div>`).join(''):'<div style="font-size:11px;color:#8E8E93;padding:5px 2px">メモはありません</div>';
+}
+function addAdminDashboardMemo(){
+  adminDashboardMemos.push({id:'memo_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),text:''});
+  renderAdminDashboardMemos();
+  const box=document.getElementById('admin-dashboard-memos');
+  const areas=box?.querySelectorAll('textarea');
+  if(areas?.length)areas[areas.length-1].focus();
+}
+async function persistAdminDashboardMemos(){
+  const {error}=await sb.from('system_settings').upsert({key:'admin_dashboard_memos',value:JSON.stringify(adminDashboardMemos)},{onConflict:'key'});
+  if(error){console.error('管理画面メモの保存に失敗しました',error);showToast('メモの保存に失敗しました');return false;}
+  return true;
+}
+async function saveAdminDashboardMemo(id){
+  const item=adminDashboardMemos.find(x=>String(x.id)===String(id));
+  const row=document.querySelector(`[data-admin-memo-id="${CSS.escape(String(id))}"]`);
+  if(!item||!row)return;
+  item.text=row.querySelector('textarea')?.value||'';
+  if(await persistAdminDashboardMemos()){renderAdminDashboardMemos();showToast('メモを保存しました','#34C759');}
+}
+async function deleteAdminDashboardMemo(id){
+  const removed=adminDashboardMemos.find(x=>String(x.id)===String(id));
+  if(!removed)return;
+  adminDashboardMemos=adminDashboardMemos.filter(x=>String(x.id)!==String(id));
+  if(await persistAdminDashboardMemos()){renderAdminDashboardMemos();showToast('メモを削除しました','#34C759');}
+  else{adminDashboardMemos.push(removed);renderAdminDashboardMemos();}
+}
+
+async function renderTodaySchedule(){
   const el=document.getElementById('today-schedule');
   if(!el)return;
+  const renderSeq=++todayScheduleRenderSeq;
   const ds=dateStr(TODAY);
   ensureBookingShape(ds);
 
@@ -2303,7 +2352,13 @@ function renderTodaySchedule(){
     return;
   }
 
-  let html='<div style="display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch">';
+  // 週間表の黄色表示と同じ判定に使う患者情報を、本日の予約患者について取得する。
+  const todayPatientIds=[];
+  staffList.forEach(s=>Object.values(bookings[ds]?.[s.id]||{}).forEach(pid=>{if(pid)todayPatientIds.push(String(pid));}));
+  const todayFirstInfo=await loadFirstBookingInfo(todayPatientIds);
+  if(renderSeq!==todayScheduleRenderSeq)return;
+
+  let html='<div style="display:flex;gap:10px;align-items:stretch;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch">';
   staffList.forEach(s=>{
     const th=s.id;
     const times=timesForDate(ds,th).sort((a,b)=>{
@@ -2348,7 +2403,26 @@ function renderTodaySchedule(){
     html+='</div>';
   });
 
-  // 自動計算された算定期限を過ぎており、期限後に実施済のリハビリがなく、本日の予約がある患者を表示する。再開設定・再開日は判定に使用しない。
+  // 週間表で黄色になる条件と同じ：患者の最初の予約枠が本日で、実施済履歴がなく、予約中。
+  const firstToday=[];
+  const seenFirstToday=new Set();
+  staffList.forEach(s=>{
+    const th=s.id;
+    Object.entries(bookings[ds]?.[th]||{}).forEach(([time,pid])=>{
+      const patientId=String(pid||'');
+      const patient=patients[patientId];
+      const status=bookingStatuses[ds]?.[th]?.[time]||'reserved';
+      const fInfo=todayFirstInfo[patientId];
+      const firstKey=`${ds} ${normalizeTime(time)}`;
+      if(!patientId||!patient||seenFirstToday.has(patientId)||isTentativePatient(patientId))return;
+      if(status==='reserved'&&fInfo&&!fInfo.hasDone&&fInfo.firstKey===firstKey){
+        seenFirstToday.add(patientId);
+        firstToday.push({name:patient.name||'不明',therapist:s.name});
+      }
+    });
+  });
+
+  // 期限超過後に実施済がなく、本日予約中の患者（前回の判定条件を維持）。
   const restartToday=[];
   const seenRestartPatients=new Set();
   staffList.forEach(s=>{
@@ -2359,13 +2433,11 @@ function renderTodaySchedule(){
       const patient=patients[patientId];
       if(!patientId||!patient||seenRestartPatients.has(patientId))return;
       const deadlineStr=patient.deadline instanceof Date
-        ? patient.deadline.toISOString().slice(0,10)
+        ? dateStr(patient.deadline)
         : String(patient.deadline||'').slice(0,10);
       if(!deadlineStr||deadlineStr>=ds)return;
       const status=bookingStatuses[ds]?.[th]?.[time]||'reserved';
-      // 本日の予定として未実施の予約のみ表示する
       if(status!=='reserved')return;
-      // 算定期限翌日以降に一度でも実施済があれば対象外（本日分・直近7日より前も確認）
       const hasDoneAfterDeadline=completedRehabBookings.some(b=>
         String(b.patient_id||'')===patientId&&String(b.booking_date||'')>deadlineStr&&String(b.booking_date||'')<=ds
       );
@@ -2375,15 +2447,33 @@ function renderTodaySchedule(){
       }
     });
   });
-  html+=`<div class="card" style="flex:1 0 250px;max-width:360px;padding:10px 12px;margin:0">
-    <div style="font-size:14px;font-weight:700;padding:2px 2px 9px;margin-bottom:4px;border-bottom:1px solid #E5E5EA;white-space:normal">算定期限超えた後、はじめてリハビリがある方</div>
-    ${restartToday.length?restartToday.map(p=>`<div class="sched-row" style="min-width:0;cursor:default">
-      <span class="sched-name" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${escapeHtml(p.name)}<span style="display:block;color:#8E8E93;font-size:11px">${escapeHtml(p.therapist)}</span></span>
-    </div>`).join(''):'<div style="text-align:center;color:#8E8E93;font-size:12px;padding:18px 4px">該当する患者はいません</div>'}
+
+  const compactPeople=items=>items.length?items.map(p=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 2px;border-bottom:1px solid #F0F0F0;font-size:12px;min-width:0">
+    <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.name)}</span>
+    <span style="flex:0 0 auto;color:#6B7280;white-space:nowrap">${escapeHtml(p.therapist)}</span>
+  </div>`).join(''):'<div style="text-align:center;color:#8E8E93;font-size:11px;padding:8px 2px">該当する患者はいません</div>';
+
+  html+=`<div style="display:flex;flex:0 0 270px;max-width:300px;min-width:250px;flex-direction:column;gap:8px">
+    <div class="card" style="padding:9px 11px;margin:0">
+      <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">本日リハビリが初回の方</div>
+      ${compactPeople(firstToday)}
+    </div>
+    <div class="card" style="padding:9px 11px;margin:0">
+      <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">算定期限超えた後、はじめてリハビリがある方</div>
+      ${compactPeople(restartToday)}
+    </div>
+    <div class="card" style="padding:9px 11px;margin:0">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+        <div style="font-size:13px;font-weight:700">メモ</div>
+        <button type="button" class="btn btn-sm" onclick="addAdminDashboardMemo()" style="padding:4px 9px;font-size:11px">＋追加</button>
+      </div>
+      <div id="admin-dashboard-memos"></div>
+    </div>
   </div>`;
 
   html+='</div>';
   el.innerHTML=html;
+  renderAdminDashboardMemos();
 }
 function openModal(html){document.getElementById('modal-box').innerHTML=html;document.getElementById('modal-overlay').classList.add('open');}
 function closeModal(){document.getElementById('modal-overlay').classList.remove('open');}
