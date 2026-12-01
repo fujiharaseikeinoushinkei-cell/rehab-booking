@@ -1549,7 +1549,7 @@ async function loadAllData(){
     if(r.key==='admin_dashboard_memos'){
       try{
         const parsed=JSON.parse(r.value||'[]');
-        adminDashboardMemos=Array.isArray(parsed)?parsed.filter(x=>x&&typeof x==='object').map(x=>({id:String(x.id||('memo_'+Date.now())),text:String(x.text||'')})):[];
+        adminDashboardMemos=Array.isArray(parsed)?parsed.filter(x=>x&&typeof x==='object').map(x=>({id:String(x.id||('memo_'+Date.now())),text:String(x.text||''),saved:x.saved===true})):[];
       }catch(e){adminDashboardMemos=[];console.warn('管理画面メモの読み込みに失敗しました',e);}
     }
     if(r.key==='basic_booking_patterns'){ window.__basicBookingPatternsRaw=r.value||''; }
@@ -2315,19 +2315,33 @@ function renderAdminDashboardMemos(){
   if(!box)return;
   box.innerHTML=adminDashboardMemos.length?adminDashboardMemos.map(m=>`
     <div data-admin-memo-id="${escapeHtml(m.id)}" style="border:1px solid #E5E5EA;border-radius:8px;padding:7px;margin-bottom:7px;background:#fff">
-      <textarea rows="2" aria-label="メモ内容" placeholder="自由にメモを入力" style="width:100%;box-sizing:border-box;resize:vertical;border:1px solid #E5E5EA;border-radius:6px;padding:7px;font-size:12px;line-height:1.5">${escapeHtml(m.text)}</textarea>
-      <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">
-        <button type="button" class="btn btn-sm btn-primary" onclick="saveAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">保存</button>
-        <button type="button" class="btn btn-sm" onclick="deleteAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">削除</button>
-      </div>
+      ${m.saved
+        ? `<div style="display:flex;align-items:flex-start;gap:8px">
+             <div style="flex:1;min-width:0;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(m.text)}</div>
+             <button type="button" class="btn btn-sm" onclick="editAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px;flex:0 0 auto">編集</button>
+           </div>`
+        : `<textarea rows="2" aria-label="メモ内容" placeholder="自由にメモを入力" style="width:100%;box-sizing:border-box;resize:vertical;border:1px solid #E5E5EA;border-radius:6px;padding:7px;font-size:12px;line-height:1.5">${escapeHtml(m.text)}</textarea>
+           <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">
+             <button type="button" class="btn btn-sm btn-primary" onclick="saveAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">保存</button>
+             <button type="button" class="btn btn-sm" onclick="deleteAdminDashboardMemo('${escapeHtml(m.id)}')" style="padding:5px 12px;font-size:11px">削除</button>
+           </div>`
+      }
     </div>`).join(''):'<div style="font-size:11px;color:#8E8E93;padding:5px 2px">メモはありません</div>';
 }
 function addAdminDashboardMemo(){
-  adminDashboardMemos.push({id:'memo_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),text:''});
+  adminDashboardMemos.push({id:'memo_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),text:'',saved:false});
   renderAdminDashboardMemos();
   const box=document.getElementById('admin-dashboard-memos');
   const areas=box?.querySelectorAll('textarea');
   if(areas?.length)areas[areas.length-1].focus();
+}
+function editAdminDashboardMemo(id){
+  const item=adminDashboardMemos.find(x=>String(x.id)===String(id));
+  if(!item)return;
+  item.saved=false;
+  renderAdminDashboardMemos();
+  const row=document.querySelector(`[data-admin-memo-id="${CSS.escape(String(id))}"]`);
+  row?.querySelector('textarea')?.focus();
 }
 async function persistAdminDashboardMemos(){
   const {error}=await sb.from('system_settings').upsert({key:'admin_dashboard_memos',value:JSON.stringify(adminDashboardMemos)},{onConflict:'key'});
@@ -2339,7 +2353,9 @@ async function saveAdminDashboardMemo(id){
   const row=document.querySelector(`[data-admin-memo-id="${CSS.escape(String(id))}"]`);
   if(!item||!row)return;
   item.text=row.querySelector('textarea')?.value||'';
+  item.saved=true;
   if(await persistAdminDashboardMemos()){renderAdminDashboardMemos();showToast('メモを保存しました','#34C759');}
+  else{item.saved=false;renderAdminDashboardMemos();}
 }
 async function deleteAdminDashboardMemo(id){
   const removed=adminDashboardMemos.find(x=>String(x.id)===String(id));
@@ -2468,7 +2484,7 @@ async function renderTodaySchedule(){
       ${compactPeople(firstToday)}
     </div>
     <div class="card" style="padding:9px 11px;margin:0">
-      <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">算定期限超えた後、はじめてリハビリがある方</div>
+      <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">期限後の初回リハの方（カルテコメントチェック）</div>
       ${compactPeople(restartToday)}
     </div>
     <div class="card" style="padding:9px 11px;margin:0">
