@@ -2933,6 +2933,10 @@ function weekTableBookModal(ds,therapist,time){
       </select>
       <p style="font-size:11px;color:#8E8E93;margin-top:6px;line-height:1.5">「1単位」は20分、「2単位」は40分、「3単位」は60分、「4単位」は80分です。臨時営業日の時間内なら、開始時刻から20分刻みで、20分・40分・60分・80分など自由な長さで登録できます。</p>
     </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 12px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="wt-reference" style="width:17px;height:17px">
+      参考予約として登録する
+    </label>
     <p id="wt-err" style="font-size:13px;color:#FF3B30;margin-bottom:8px;display:none"></p>
     <div style="display:flex;gap:8px">
       <button class="btn btn-block" onclick="closeModal()">戻る</button>
@@ -3006,6 +3010,7 @@ async function weekTableDoBook(ds,therapist,time){
   const err=document.getElementById('wt-err');
   const btn=document.getElementById('wt-submit');
   const auto=document.getElementById('wt-auto').value;
+  const reference=document.getElementById('wt-reference')?.checked===true;
   // 「1単位」を選んだ場合は、実際に登録する時間を選択に応じて前半／後半に切り替える
   const baseTime=getBaseSlotTime(ds,therapist,time);
   const secondTime=getSecondUnitTime(baseTime);
@@ -3031,13 +3036,13 @@ async function weekTableDoBook(ds,therapist,time){
   }
 
   btn.disabled=true;btn.textContent='処理中...';
-  const r=await dbBookSlot(ds,therapist,normTime,pid,unit,false,true); // 管理者の予約
+  const r=await dbBookSlot(ds,therapist,normTime,pid,unit,reference,true); // 管理者の予約（参考予約も選択可能）
   btn.disabled=false;btn.textContent='予約する';
   if(!r.ok){err.textContent=r.reason;err.style.display='block';return;}
   const p=patients[pid];
   const d=parseLocalDate(ds);
   const unitNote=isHalf?'【1単位】':(isThreeUnits?'【3単位・60分】':(isFourUnits?'【4単位・80分】':''));
-  await dbAddNotification(`${p.name}（${pid}）${d.getMonth()+1}/${d.getDate()} ${normTime}${unitNote}（${getStaffName(therapist)}）に予約【管理者】`,'admin');
+  await dbAddNotification(`${p.name}（${pid}）${d.getMonth()+1}/${d.getDate()} ${normTime}${unitNote}（${getStaffName(therapist)}）に${reference?'参考予約':'予約'}【管理者】`,'admin');
 
   // 同月自動登録（1単位登録の場合は今回のみとし、自動登録の対象外とする）
   let autoCount=0;
@@ -3056,7 +3061,7 @@ async function weekTableDoBook(ds,therapist,time){
       }
       // DBから最新状態を確認して重複チェック
       if(!bookings[nds]?.[therapist]?.[normTime]){
-        const nr=await dbBookSlot(nds,therapist,normTime,pid);
+        const nr=await dbBookSlot(nds,therapist,normTime,pid,2,reference,true);
         if(nr.ok)autoCount++;
       }
     }
@@ -3087,7 +3092,8 @@ function weekTableStatusModal(ds,therapist,time){
       <div style="background:#FFF7CC;border:1px solid #F0D76A;border-radius:8px;padding:10px 12px;font-size:12px;color:#7A5A00;margin-bottom:14px">この予約は「基本表 → 指定月に一括反映する」で登録された参考予約です。</div>
       <button class="btn btn-block btn-primary" onclick="wtConfirmReference('${ds}','${therapist}','${time}')">予約確定</button>
       <button class="btn btn-block" style="margin-top:8px;background:#E8F4FF;color:#004494;border-color:#B3D4FF" onclick="wtConfirmReferenceMonth('${ds}','${pid}')">同月分の参考予約すべてを予約確定させる</button>
-      <button class="btn btn-block" style="margin-top:8px;background:#FFECEC;color:#B00020;border-color:#F5B5B5" onclick="wtCancelReferenceMonth('${ds}','${pid}')">同月分の参考予約すべてをキャンセルさせる</button>
+      <button class="btn btn-block" style="margin-top:8px;background:#FFECEC;color:#B00020;border-color:#F5B5B5" onclick="wtCancelReference('${ds}','${therapist}','${time}')">この参考予約だけ削除して空き枠に戻す</button>
+      <button class="btn btn-block" style="margin-top:8px;background:#FFF0F0;color:#B00020;border-color:#F5B5B5" onclick="wtCancelReferenceMonth('${ds}','${pid}')">同月分の参考予約すべてをキャンセルさせる</button>
       <button class="btn btn-block" style="margin-top:8px" onclick="closeModal()">閉じる</button>`);
     return;
   }
@@ -3149,6 +3155,28 @@ async function wtConfirmReferenceMonth(ds,pid){
   renderTodaySchedule();
   renderNotifications();
   showToast(count>0?`${d.getMonth()+1}月分の参考予約 ${count}件を予約確定しました`:`${d.getMonth()+1}月分に参考予約はありません`,'#34C759');
+}
+
+async function wtCancelReference(ds,therapist,time){
+  const normTime=normalizeTime(time);
+  if(!confirm(`${ds} ${normTime}（${getStaffName(therapist)}）の参考予約を削除し、空き枠に戻しますか？`))return;
+  const {data,error}=await sb.from('bookings').update({status:'cancelled'})
+    .eq('booking_date',ds).eq('therapist',therapist)
+    .eq('time_slot',normTime).eq('status','reference')
+    .select('patient_id,time_slot');
+  if(error||!data?.length){
+    console.error('参考予約の単独削除に失敗',error);
+    showToast('参考予約の削除に失敗しました。画面を更新して再度お試しください。','#FF3B30');
+    return;
+  }
+  const patientName=await resolvePatientName(data[0].patient_id);
+  await dbAddNotification(`${patientName} ${ds} ${normTime}（${getStaffName(therapist)}）の参考予約を1件キャンセル（空き枠に戻しました）【管理者】`,'admin');
+  await reloadBookings();
+  closeModal();
+  renderWeekTable();
+  renderTodaySchedule();
+  renderNotifications();
+  showToast('参考予約を削除し、空き枠に戻しました','#34C759');
 }
 
 async function wtCancelReferenceMonth(ds,pid){
