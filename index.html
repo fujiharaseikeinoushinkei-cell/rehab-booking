@@ -364,17 +364,26 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
       <div id="pub-th-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px"></div>
     </div>
     <div id="pub-slots-wrap" style="display:none">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+      <div id="pub-top-date-title" style="display:none;text-align:center;margin:4px 0 16px">
+        <div style="font-size:18px;font-weight:700;margin-bottom:12px">以下の時間でご予約を承ります。</div>
+        <div id="pub-top-date-staff" style="font-size:15px;margin-bottom:6px"></div>
+        <div id="pub-top-date-day" style="font-size:15px"></div>
+      </div>
+      <div id="pub-regular-toolbar" style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
         <button class="btn btn-sm" onclick="pubResetTherapist()">← 担当変更</button>
         <span id="pub-th-label" style="font-size:14px;font-weight:600"></span>
       </div>
-      <p style="font-size:12px;color:#8E8E93;margin-bottom:10px">空いている時間のみ表示（タップで予約）</p>
+      <p id="pub-slots-description" style="font-size:12px;color:#8E8E93;margin-bottom:10px">空いている時間のみ表示（タップで予約）</p>
       <div id="pub-week-nav" style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
         <button class="btn btn-sm" onclick="pubWeekNav(-1)">‹ 前週</button>
         <span id="pub-week-label" style="flex:1;text-align:center;font-size:13px;font-weight:600"></span>
         <button class="btn btn-sm" onclick="pubWeekNav(1)">次週 ›</button>
       </div>
       <div id="public-slots"></div>
+      <div id="pub-top-date-actions" style="display:none;flex-direction:column;gap:10px;margin-top:18px">
+        <button class="btn btn-block" onclick="returnTopAvailabilityCalendar()">他の空き枠を確認</button>
+        <button class="btn btn-primary btn-block" onclick="showScreen('s-patient-login')">自分の予約状況を確認</button>
+      </div>
     </div>
   </div>
 </div>
@@ -929,6 +938,7 @@ let pubTherapist=null;
 let pubTargetDate=null;
 let topCalYear=TODAY.getFullYear(),topCalMonth=TODAY.getMonth();
 let topCalBookings={};
+let pubFromTopCalendar=false;
 let topCalTherapist=''; // トップカレンダーで選択中の担当（空のときは先頭の担当を自動選択）
 let businessHoursMatrix=defaultBusinessHoursMatrix(); // DB読み込み前はデフォルト値を使用
 // 営業日数の基準となる時間枠（午前／午後）。枠の「開始時刻」が [開始, 終了) に入れば、その時間枠に該当する。
@@ -2242,15 +2252,14 @@ async function renderTopAvailabilityCalendar(){
 }
 function openPublicDate(ds,therapistId=''){
   pubTargetDate=ds;
-  pubTherapist=null;
+  pubTherapist=therapistId&&staffList.some(s=>s.id===therapistId)?therapistId:null;
+  pubFromTopCalendar=true;
   const d=parseLocalDate(ds);
   const diffDays=Math.round((monday(d)-monday(TODAY))/(24*60*60*1000));
   pubWeekOffset=Math.floor(diffDays/7);
   showScreen('s-public');
   renderPublicScreenState();
-  // 担当を選択済みなら、担当選択をとばして、その日の時間枠を表示する
-  if(therapistId&&staffList.some(s=>s.id===therapistId))pubSelectTherapist(therapistId);
-  renderTopAvailabilityCalendar();
+  if(pubTherapist)pubSelectTherapist(pubTherapist);
 }
 
 
@@ -3263,6 +3272,21 @@ function renderPublicScreenState(){
   noticeEl.innerHTML=closed?receptionClosedNoticeHTML():'';
   document.getElementById('pub-th-select').style.display=closed?'none':(pubTherapist?'none':'block');
   document.getElementById('pub-slots-wrap').style.display=closed?'none':(pubTherapist?'block':'none');
+  const topTitle=document.getElementById('pub-top-date-title');
+  const regularToolbar=document.getElementById('pub-regular-toolbar');
+  const description=document.getElementById('pub-slots-description');
+  const topActions=document.getElementById('pub-top-date-actions');
+  const weekNav=document.getElementById('pub-week-nav');
+  if(weekNav)weekNav.style.display=pubFromTopCalendar?'none':'flex';
+  if(topTitle)topTitle.style.display=pubFromTopCalendar?'block':'none';
+  if(regularToolbar)regularToolbar.style.display=pubFromTopCalendar?'none':'flex';
+  if(description)description.style.display=pubFromTopCalendar?'none':'block';
+  if(topActions)topActions.style.display=pubFromTopCalendar?'flex':'none';
+  if(pubFromTopCalendar&&pubTargetDate&&pubTherapist){
+    const d=parseLocalDate(pubTargetDate);
+    document.getElementById('pub-top-date-staff').textContent=`担当　${getStaffName(pubTherapist)}`;
+    document.getElementById('pub-top-date-day').textContent=`${d.getMonth()+1}月${d.getDate()}日${DAY_NAMES[d.getDay()]}曜日`;
+  }
 }
 function pubSelectTherapist(t){
   if(!isReceptionOpen())return;
@@ -3287,6 +3311,7 @@ function pubSelectTherapist(t){
 function pubResetTherapist(){
   pubTherapist=null;
   pubTargetDate=null;
+  pubFromTopCalendar=false;
   document.getElementById('pub-th-select').style.display='block';
   document.getElementById('pub-slots-wrap').style.display='none';
 }
@@ -3296,6 +3321,16 @@ function pubWeekNav(d){
   pubTargetDate=null;
   pubWeekOffset+=d;
   renderPublicSlots();
+}
+
+function returnTopAvailabilityCalendar(){
+  const selectedTherapist=pubTherapist;
+  pubTherapist=null;
+  pubTargetDate=null;
+  pubFromTopCalendar=false;
+  showScreen('s-top');
+  topCalTherapist=selectedTherapist||'';
+  topCalShow();
 }
 
 async function refreshBookingsForDateRange(fromDate,toDate){
@@ -3342,9 +3377,9 @@ async function renderPublicSlots(){
   // その選択日だけを表示する（「空きあり」なのに予約画面で空きが消える不整合を防ぐ）。
   const selectedWeekend=selectedDate && (selectedDow===0||selectedDow===6);
   // 月〜土を表示（日曜は臨時営業日がある場合のみ枠が出るため、月〜日を対象にし、枠のない日は下の処理で自動的に省く）
-  const displayDates=selectedWeekend?[selectedDate]:[0,1,2,3,4,5,6].map(i=>addDays(ws,i));
-  const labelStart=selectedWeekend?selectedDate:ws;
-  const labelEnd=selectedWeekend?selectedDate:addDays(ws,5);
+  const displayDates=pubFromTopCalendar&&selectedDate?[selectedDate]:(selectedWeekend?[selectedDate]:[0,1,2,3,4,5,6].map(i=>addDays(ws,i)));
+  const labelStart=(pubFromTopCalendar&&selectedDate)||selectedWeekend?selectedDate:ws;
+  const labelEnd=(pubFromTopCalendar&&selectedDate)||selectedWeekend?selectedDate:addDays(ws,5);
   // 管理者週間表と同じDB最新値を取得してから空き状況を描画する。
   const loadFrom=dateStr(selectedWeekend?selectedDate:ws);
   const loadTo=dateStr(selectedWeekend?selectedDate:addDays(ws,6));
@@ -3376,7 +3411,11 @@ async function renderPublicSlots(){
       <div style="font-size:17px;font-weight:700;margin-bottom:10px">${DAY_NAMES[dow]}曜日&nbsp; <span style="font-size:17px;color:#000;font-weight:700">${d.getMonth()+1}/${d.getDate()}</span></div>
       <div style="display:flex;flex-direction:column;gap:6px">`;
     openTimes.forEach(t=>{
-      html+=`<div class="slot open" style="justify-content:flex-start;gap:10px;padding:12px 16px" onclick="pubBookModal('${DAY_NAMES[dow]}曜','${d.getMonth()+1}/${d.getDate()}','${t}','${ds}')"><span style="font-size:17px;font-weight:400">${t}</span><span style="font-size:12px;color:#1A7F47">空き ○ タップで予約</span></div>`;
+      if(pubFromTopCalendar){
+        html+=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #D1F0DF;border-radius:8px;margin-bottom:8px;background:#F7FCF9"><span style="font-size:16px">${t}～　（４０分）</span><button class="btn btn-primary btn-sm" onclick="pubBookModal('${DAY_NAMES[dow]}曜','${d.getMonth()+1}/${d.getDate()}','${t}','${ds}')">予約する</button></div>`;
+      }else{
+        html+=`<div class="slot open" style="justify-content:flex-start;gap:10px;padding:12px 16px" onclick="pubBookModal('${DAY_NAMES[dow]}曜','${d.getMonth()+1}/${d.getDate()}','${t}','${ds}')"><span style="font-size:17px;font-weight:400">${t}</span><span style="font-size:12px;color:#1A7F47">空き ○ タップで予約</span></div>`;
+      }
     });
     html+='</div></div>';
   }
