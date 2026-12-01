@@ -366,8 +366,8 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <div id="pub-slots-wrap" style="display:none">
       <div id="pub-top-date-title" style="display:none;text-align:center;margin:4px 0 16px">
         <div style="font-size:18px;font-weight:700;margin-bottom:12px">以下の時間でご予約を承ります。</div>
-        <div id="pub-top-date-staff" style="font-size:15px;margin-bottom:6px"></div>
-        <div id="pub-top-date-day" style="font-size:15px"></div>
+        <div id="pub-top-date-staff" style="font-size:15px;margin-bottom:8px"></div>
+        <div id="pub-top-date-day" style="font-size:22px;font-weight:800;color:#1A1A1A;background:#FFFFFF;padding:12px 10px;border-radius:10px;line-height:1.4"></div>
       </div>
       <div id="pub-regular-toolbar" style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
         <button class="btn btn-sm" onclick="pubResetTherapist()">← 担当変更</button>
@@ -2383,6 +2383,37 @@ async function renderTodaySchedule(){
   const todayFirstInfo=await loadFirstBookingInfo(todayPatientIds);
   if(renderSeq!==todayScheduleRenderSeq)return;
 
+  // 当月の予約中・実施済データから、本日が当月初回の患者を抽出する。
+  const monthFirstPatients=[];
+  try{
+    const monthStart=ds.slice(0,7)+'-01';
+    const monthEnd=dateStr(new Date(Number(ds.slice(0,4)),Number(ds.slice(5,7)),0));
+    const {data:monthRows,error:monthError}=await sb.from('bookings')
+      .select('booking_date,patient_id,therapist,status')
+      .gte('booking_date',monthStart).lte('booking_date',monthEnd)
+      .in('status',['reserved','done']);
+    if(monthError)throw monthError;
+    if(renderSeq!==todayScheduleRenderSeq)return;
+    const firstDateByPatient={};
+    (monthRows||[]).forEach(b=>{
+      const pid=String(b.patient_id||'');
+      if(!pid||!patients[pid]||isTentativePatient(pid))return;
+      if(!firstDateByPatient[pid]||b.booking_date<firstDateByPatient[pid])firstDateByPatient[pid]=b.booking_date;
+    });
+    const seenMonthFirst=new Set();
+    (monthRows||[]).forEach(b=>{
+      const pid=String(b.patient_id||'');
+      if(!pid||b.booking_date!==ds||!['reserved','done'].includes(b.status)||firstDateByPatient[pid]!==ds||seenMonthFirst.has(pid))return;
+      const patient=patients[pid];
+      if(!patient||isTentativePatient(pid))return;
+      seenMonthFirst.add(pid);
+      monthFirstPatients.push({name:patient.name||'不明',therapist:getStaffName(b.therapist)});
+    });
+  }catch(e){
+    console.warn('当月初回リハ患者の取得に失敗しました',e);
+  }
+  if(renderSeq!==todayScheduleRenderSeq)return;
+
   let html='<div style="display:flex;gap:10px;align-items:stretch;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch">';
   staffList.forEach(s=>{
     const th=s.id;
@@ -2482,6 +2513,10 @@ async function renderTodaySchedule(){
     <div class="card" style="padding:9px 11px;margin:0">
       <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">本日リハビリが初回の方</div>
       ${compactPeople(firstToday)}
+    </div>
+    <div class="card" style="padding:9px 11px;margin:0">
+      <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">リハ計画書算定対象</div>
+      ${compactPeople(monthFirstPatients)}
     </div>
     <div class="card" style="padding:9px 11px;margin:0">
       <div style="font-size:13px;font-weight:700;padding:2px 2px 7px;margin-bottom:2px;border-bottom:1px solid #E5E5EA">期限後の初回リハの方（カルテコメントチェック）</div>
@@ -3452,7 +3487,7 @@ async function renderPublicSlots(){
     if(!openTimes.length)continue;
     anyOpen=true;
     html+=`<div class="card" style="padding:12px;margin-bottom:8px">
-      <div style="font-size:17px;font-weight:700;margin-bottom:10px">${DAY_NAMES[dow]}曜日&nbsp; <span style="font-size:17px;color:#000;font-weight:700">${d.getMonth()+1}/${d.getDate()}</span></div>
+      ${pubFromTopCalendar?'':`<div style="font-size:17px;font-weight:700;margin-bottom:10px">${DAY_NAMES[dow]}曜日&nbsp; <span style="font-size:17px;color:#000;font-weight:700">${d.getMonth()+1}/${d.getDate()}</span></div>`}
       <div style="display:flex;flex-direction:column;gap:6px">`;
     openTimes.forEach(t=>{
       if(pubFromTopCalendar){
@@ -4821,15 +4856,21 @@ function renderPatientList(){
 
   function patientCard(id){
     const p=patients[id];
-    return `<div class="card" style="padding:10px 12px;margin-bottom:6px">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-        <span style="font-weight:600;font-size:14px;flex:1;cursor:pointer" onclick="openEditPatient('${id}')">${p.name}</span>
+    const age=calcAge(p.dob);
+    const note=String(p.note||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,' ');
+    return `<div class="card" style="padding:8px 10px;margin-bottom:6px;display:grid;grid-template-rows:auto auto;gap:5px;min-width:0">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+        <span style="font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
+        <span style="font-size:11px;color:#8E8E93;white-space:nowrap">${id}</span>
+        <span style="flex:1"></span>
+        <button class="btn btn-sm" style="font-size:11px;padding:4px 8px;min-height:28px;flex-shrink:0" onclick="openEditPatient('${id}')">編集</button>
+        <button class="btn btn-sm" style="font-size:11px;padding:4px 8px;min-height:28px;flex-shrink:0" onclick="endPatient('${id}')">終了</button>
       </div>
-      <div style="font-size:11px;color:#8E8E93;margin-bottom:6px">${id} ／ ${p.disease||'疾患未登録'} ／ ${calcAge(p.dob)!==null?`${calcAge(p.dob)}歳`:'年齢未登録'} ／ ${formatPatientDeadline(p.deadline)}${p.note?` ／ 備考：${String(p.note).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,' ')}`:''}</div>
-      <div style="display:flex;gap:4px">
-        <button class="btn btn-sm" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="openEditPatient('${id}')">編集</button>
-        <button class="btn btn-sm btn-red" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="deletePatient('${id}')">削除</button>
-        <button class="btn btn-sm" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="endPatient('${id}')">終了</button>
+      <div style="display:grid;grid-template-columns:minmax(0,1.5fr) auto minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:6px;font-size:11px;color:#8E8E93;min-width:0">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.disease||'疾患未登録'}</span>
+        <span style="white-space:nowrap">${age!==null?`${age}歳`:'年齢未登録'}</span>
+        <span style="white-space:nowrap">${formatPatientDeadline(p.deadline)}</span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${note?`備考：${note}`:'備考：なし'}</span>
       </div>
     </div>`;
   }
@@ -5062,7 +5103,8 @@ function openEditPatient(id){
     <div style="display:flex;gap:8px">
       <button class="btn btn-block" onclick="closeModal()">キャンセル</button>
       <button class="btn btn-primary btn-block" id="ep-submit" onclick="saveEditPatient('${id}')">保存</button>
-    </div>`);
+    </div>
+    <button class="btn btn-red btn-block" style="margin-top:10px" onclick="deletePatient('${id}')">削除</button>`);
 }
 function autoCalcEditPatientDeadline(){
   const start=document.getElementById('ep-rehab-billing-start')?.value||'';
@@ -5108,6 +5150,7 @@ async function deletePatient(id){
   const ok=await dbDeletePatient(id);
   if(!ok){showToast('削除に失敗しました');return;}
   await dbLog('admin','delete_patient',`${p.name}（${id}）をアーカイブ。実施済履歴は保持`);
+  closeModal();
   // patients と実施済 bookings は残す。管理画面からのみ非表示にする。
   Object.keys(bookings).forEach(date=>{
     staffList.forEach(s=>{
