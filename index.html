@@ -406,7 +406,6 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
           <span class="gr">　　患者番号：</span>900001<br>
           <span class="gr">　　→ 患者ID：</span><strong style="font-size:17px;color:#1f78c2;letter-spacing:1px">ft900001</strong>
         </div>
-        <div class="tp-idnote"><span style="font-size:18px">🌱</span>はじめての方も<br>安心して<br>ご利用ください</div>
       </div>
     </div>
     <input type="text" id="pid-input" placeholder="例：yt235485" style="font-size:18px;text-align:center;letter-spacing:1px" autocomplete="off" autocapitalize="none">
@@ -3410,6 +3409,11 @@ function returnTopAvailabilityCalendar(){
   showScreen('s-top');
   topCalTherapist=selectedTherapist||'';
   topCalShow();
+  // トップ画面へ戻った後、「ご予約はこちら」のカレンダー位置までスクロールする。
+  requestAnimationFrame(()=>{
+    const calendar=document.getElementById('top-availability-calendar');
+    if(calendar)calendar.scrollIntoView({behavior:'smooth',block:'start'});
+  });
 }
 
 async function refreshBookingsForDateRange(fromDate,toDate){
