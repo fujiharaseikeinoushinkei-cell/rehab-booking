@@ -5178,6 +5178,7 @@ async function deletePatient(id){
 }
 
 function exportPatientListExcel(){
+  // 印刷一覧と同じ対象・並び順でCSVを作成する（Excelで直接開けるUTF-8 BOM付きCSV）
   const ids=Object.keys(patients).filter(id=>!isTentativePatient(id)&&!isArchivedPatient(id)&&!isEndedPatient(id))
     .sort((a,b)=>{
       const ta=staffList.findIndex(x=>x.id===patients[a].therapist);
@@ -5185,26 +5186,35 @@ function exportPatientListExcel(){
       if(ta!==tb)return ta-tb;
       return (patients[a].kana||patients[a].name).localeCompare(patients[b].kana||patients[b].name,'ja');
     });
-  const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const rows=ids.map(id=>{
-    const p=patients[id];
-    return `<tr><td>${esc(id)}</td><td>${esc(p.name)}</td><td>${esc(p.kana)}</td><td>${esc(p.dob||'')}</td><td>${esc(p.gender||'')}</td><td>${esc(p.disease||'')}</td><td>${esc(getStaffName(p.therapist))}</td><td>${esc(p.rehabStartDate||'')}</td><td>${esc(p.rehabBillingStartDate||'')}</td><td>${esc(p.deadline?dateStr(p.deadline):'')}</td></tr>`;
-  }).join('');
-  const table=`<table border="1"><thead><tr><th>ID</th><th>患者名</th><th>フリガナ</th><th>生年月日</th><th>性別</th><th>疾患名</th><th>担当</th><th>リハ開始日</th><th>算定開始日</th><th>期限</th></tr></thead><tbody>${rows}</tbody></table>`;
-  const workbook=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>患者一覧</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><h3>患者一覧（${ids.length}名）</h3>${table}</body></html>`;
-  const blob=new Blob(['\\ufeff',workbook],{type:'application/vnd.ms-excel;charset=utf-8'});
+  const csvCell=value=>{
+    let s=String(value??'');
+    const first=s.trimStart().charAt(0);
+    if(['=','+','-','@'].includes(first))s="'"+s;
+    return '"'+s.replace(/"/g,'""')+'"';
+  };
+  const headers=['ID','患者名','フリガナ','生年月日','性別','疾患名','担当','リハ開始日','算定開始日','期限'];
+  const lines=[headers.map(csvCell).join(',')];
+  ids.forEach(id=>{
+    const p=patients[id]||{};
+    lines.push([
+      id,p.name,p.kana,p.dob,p.gender,p.disease,getStaffName(p.therapist),
+      p.rehabStartDate||'',p.rehabBillingStartDate||'',
+      p.deadline?dateStr(p.deadline instanceof Date?p.deadline:new Date(p.deadline)):''
+    ].map(csvCell).join(','));
+  });
+  const blob=new Blob(['\\uFEFF'+lines.join('\\r\\n')],{type:'text/csv;charset=utf-8;'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
   const d=new Date();
   const ymd=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
   a.href=url;
-  a.download=`患者一覧_${ymd}.xls`;
+  a.download=`患者一覧_${ymd}.csv`;
+  a.style.display='none';
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
-
 function printPatientList(){
   const ids=Object.keys(patients).filter(id=>!isTentativePatient(id)&&!isArchivedPatient(id)&&!isEndedPatient(id))
     .sort((a,b)=>{
