@@ -1686,6 +1686,20 @@ async function loadAllData(){
   // 算定期限後の実施済リハビリ判定用（直近の表示用予約範囲外も含む）
   completedRehabBookings=(doneBrRes.data||[]).filter(b=>b.status==='done');
 
+  // 患者マイページの受診履歴：予約テーブルの「実施済(done)」を患者IDごとに紐付ける。
+  // patients生成時は互換性のためhistoryを空配列にしているため、ここで必ず実データを設定する。
+  Object.values(patients).forEach(p=>{p.history=[];});
+  completedRehabBookings.forEach(b=>{
+    const patientId=String(b.patient_id??'');
+    const patient=patients[patientId];
+    if(patient && b.booking_date){
+      patient.history.push({date:b.booking_date});
+    }
+  });
+  Object.values(patients).forEach(p=>{
+    p.history.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  });
+
   // notifications
   notifications=(ndRes.data||[]).map(n=>({id:n.id,text:n.message,time:fmtTime(n.created_at),operator:n.operator||'patient'}));
 
@@ -4090,15 +4104,20 @@ async function renderResSlots(){
 function renderHistory(){
   const p=patients[currentPid];
   const el=document.getElementById('ptab-history');
+  if(!el)return;
   let html='<div style="font-size:14px;font-weight:600;margin-bottom:10px">受診履歴</div>';
-  p.history.forEach(h=>{
-    const d=parseLocalDate(h.date);const m=d.getMonth()+1,day=d.getDate(),wd=DAY_NAMES[d.getDay()];
+  const history=Array.isArray(p?.history)?p.history:[];
+  history.forEach(h=>{
+    if(!h?.date)return;
+    const d=parseLocalDate(h.date);
+    if(!(d instanceof Date)||Number.isNaN(d.getTime()))return;
+    const m=d.getMonth()+1,day=d.getDate(),wd=DAY_NAMES[d.getDay()];
     html+=`<div class="card" style="display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:14px;font-weight:500">${m}月${day}日（${wd}）</span>
       <span class="badge badge-ok">✓ 実施済</span>
     </div>`;
   });
-  if(!p.history.length)html+='<div class="empty">履歴がありません</div>';
+  if(!history.some(h=>h?.date))html+='<div class="empty">履歴がありません</div>';
   el.innerHTML=html;
 }
 
