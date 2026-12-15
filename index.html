@@ -259,7 +259,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-main{position:relative;z-index:1;margin:-16px 12px 0;padding:17px 13px 12px;gap:12px;background:rgba(255,255,255,.97);border:1px solid #e7f0f8;border-radius:20px 20px 0 0;box-shadow:0 -5px 22px rgba(42,108,160,.08)}
     #s-top .tp-title{font-size:22px;color:#123e70;gap:9px;padding:0 0 2px}
     #s-top .tp-title .tp-leaf{display:none}
-    #s-top .tp-notice{order:6;background:#fff9e9;border:1px solid #ffd36a;color:#8b5b0a;border-radius:10px;padding:9px 10px;font-size:11px}
+    #s-top .tp-caution{background:#f7f9fb;border:1px solid #e3e8ef;border-bottom:none;border-radius:10px 10px 0 0;color:#1c1c1e;font-size:12.5px;line-height:1.7;padding:10px 12px 2px;text-align:left}    #s-top .tp-notice{background:#f7f9fb;border:1px solid #e3e8ef;border-top:none;border-radius:0 0 10px 10px;color:#1c1c1e;font-size:12.5px;line-height:1.7;padding:2px 12px 10px;margin-top:-12px;text-align:left}
     #s-top .tp-idcard{background:linear-gradient(135deg,#f0f9ff,#e6f5ff);border:1px solid #c9e7fb;border-radius:15px;padding:13px 12px;color:#164d82}
     #s-top .tp-idcard h3{font-size:16px;color:#0878c8}
     #s-top .tp-idrow{gap:8px}
@@ -331,10 +331,6 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <main class="tp-main">
       <div class="tp-title"><span class="tp-leaf">🌿</span><span>📅 リハビリ予約</span><span class="tp-leaf">🌿</span></div>
 
-      <div class="tp-notice" id="top-nav-sub">
-        ⚠️ 当日キャンセルは <strong>電話</strong> をお願いします。
-        <a href="tel:055-254-0511" style="color:#0369a1;text-decoration:none;font-weight:700">TEL.055-254-0511</a>
-      </div>
 
       <button class="tp-btn tp-btn-primary" onclick="showScreen('s-patient-login')">
         <span style="font-size:24px">🗓️</span><span><b>自分の予約を確認する。</b><small>患者IDでログイン</small></span><span class="tp-chev">›</span>
@@ -366,7 +362,11 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
         </div>
       </div>
 
-      <div class="tp-caution">⚠️ <strong>注意：</strong>診察日と同日にリハビリの予約を行うことはできません。</div>
+      <div class="tp-caution">⚠️ <strong>注意</strong><br>診察日と同日にリハビリの予約を行うことはできません。</div>
+      <div class="tp-notice" id="top-nav-sub">
+        ⚠️ 当日キャンセルは <strong>電話</strong> をお願いします。
+        <a href="tel:055-254-0511" style="color:#0369a1;text-decoration:none;font-weight:700">TEL.055-254-0511</a>
+      </div>
 
       <div class="tp-links-card" id="top-links-card" style="display:none"><div id="top-external-links"></div></div>
 
@@ -5757,7 +5757,7 @@ function renderTopSubtitleCore(){
   // 電話番号は tel: リンクにする（外部サイトへは遷移させない）。注意文中に直接書かれた電話番号もタップで発信できる。
   const telLink=(num)=>`<a href="tel:${String(num).replace(/[^0-9+]/g,'')}" onclick="event.stopPropagation();" style="color:#007AFF;text-decoration:none;font-weight:600">${num}</a>`;
   const subtitleHtml=String(topSubtitleText||'当日キャンセルは電話をお願いします。').replace(/0\d{1,4}-\d{1,4}-\d{3,4}/g,m=>telLink(m));
-  el.innerHTML=`⚠️ ${subtitleHtml}${clinicPhone?`<br><a href="tel:${telHref}" onclick="event.stopPropagation();" style="color:#007AFF;text-decoration:none;font-weight:600">TEL.${clinicPhone}</a>`:''}`;
+  el.innerHTML=`${subtitleHtml}${clinicPhone?`<br><a href="tel:${telHref}" onclick="event.stopPropagation();" style="color:#007AFF;text-decoration:none;font-weight:600">TEL.${clinicPhone}</a>`:''}`;
 }
 function populateClinicSettingsInputs(){
   const nameEl=document.getElementById('cn-name');
