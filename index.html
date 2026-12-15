@@ -2270,31 +2270,39 @@ async function renderTopAvailabilityCalendar(){
   grid.innerHTML=html;
   renderTopCalSoon();
 }
-// 案4: カレンダーの下に、選択中の担当の「直近の空き」を日付順に表示する。
+// 案4: カレンダーの下に、表示中の月の空き日時を日付順にすべて表示する。
 // 空き判定はカレンダーと同じ topCalHasOpen / isOpenStartFromCurrentCache を使う（Supabaseの取得方法は変更しない）。
 let topCalSoonSeq=0;
 async function renderTopCalSoon(){
   const el=document.getElementById('top-cal-soon');
   if(!el)return;
   const therapist=topCalTherapist;
+  const year=topCalYear, month=topCalMonth;
   const seq=++topCalSoonSeq;
-  el.innerHTML=`<div class="top-cal-soon-title">直近の空き（${getStaffName(therapist)}）</div><div class="top-cal-soon-none">空き状況を確認中…</div>`;
-  // 今日から受付終了日まで（未設定なら62日先まで）を最新データで確認する
-  let end=addDays(TODAY,62);
+  const title=`${year}年${month+1}月の空き（${getStaffName(therapist)}）`;
+  el.innerHTML=`<div class="top-cal-soon-title">${title}</div><div class="top-cal-soon-none">空き状況を確認中…</div>`;
+  // 表示中の月の空きをすべて表示する（過去の日と受付終了日より後は除く）
+  const monthStart=new Date(year,month,1);
+  let start=monthStart<TODAY?new Date(TODAY):monthStart;
+  let end=new Date(year,month+1,0);
   if(settings.end){const e=parseLocalDate(settings.end);if(e<end)end=e;}
-  if(end<TODAY){el.innerHTML='';return;}
-  await refreshBookingsForDateRange(dateStr(TODAY),dateStr(end));
-  if(seq!==topCalSoonSeq||therapist!==topCalTherapist)return; // 担当切替などで古くなったら描画しない
+  if(settings.start){const st=parseLocalDate(settings.start);if(st>start)start=st;}
+  if(end<start){
+    el.innerHTML=`<div class="top-cal-soon-title">${title}</div><div class="top-cal-soon-none">この月の空きはありません。</div>`;
+    return;
+  }
+  await refreshBookingsForDateRange(dateStr(start),dateStr(end));
+  if(seq!==topCalSoonSeq||therapist!==topCalTherapist||year!==topCalYear||month!==topCalMonth)return; // 月送り・担当切替で古くなったら描画しない
   const found=[];
-  for(let d=new Date(TODAY);d<=end&&found.length<3;d=addDays(d,1)){
+  for(let d=new Date(start);d<=end;d=addDays(d,1)){
     const ds=dateStr(d);
     if(!topCalHasOpen(ds,therapist))continue;
     const openTimes=timesForDate(ds,therapist).filter(t=>isOpenStartFromCurrentCache(ds,therapist,t));
     found.push({ds,d:new Date(d),openTimes});
   }
-  let html=`<div class="top-cal-soon-title">直近の空き（${getStaffName(therapist)}）</div>`;
+  let html=`<div class="top-cal-soon-title">${title}</div>`;
   if(!found.length){
-    html+='<div class="top-cal-soon-none">受付期間内に空きはありません。</div>';
+    html+='<div class="top-cal-soon-none">この月の空きはありません。</div>';
   }else{
     found.forEach(f=>{
       const timesHtml=f.openTimes.map(t=>`<span>${normalizeTime(t)}〜</span>`).join('');
