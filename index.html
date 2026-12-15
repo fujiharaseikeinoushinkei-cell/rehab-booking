@@ -84,7 +84,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
 .cal-pt{display:block;font-size:8px;line-height:1.25;font-weight:600;margin-top:2px;word-break:break-all}
 .cal-pt-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #F2F2F7;font-size:13px}
 .cal-pt-row:last-child{border-bottom:none}
-.top-cal-cell{font-size:12px;text-align:center;padding:6px 2px;border-radius:8px;cursor:pointer;min-height:36px;display:flex;align-items:center;justify-content:center;font-weight:500;flex-direction:column;gap:1px}.top-cal-cell.other{color:#C7C7CC;font-weight:400;cursor:default}.top-cal-cell.open-day{background:#D1F0DF;color:#1A7F47}.top-cal-cell.closed-day{background:#FFE0E0;color:#B00020;cursor:default}.top-cal-cell.today{outline:2px solid #007AFF;outline-offset:-2px}.top-cal-cell.selected{box-shadow:inset 0 0 0 2px #007AFF}.sched-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #F2F2F7;min-height:44px}
+#top-cal-grid .cal-grid{gap:4px}#top-cal-grid .cal-hd{font-size:13px;font-weight:700;color:#5B6B7C;padding:4px 0}.top-cal-cell{font-size:16px;text-align:center;padding:5px 2px;border-radius:9px;cursor:pointer;min-height:46px;display:flex;align-items:center;justify-content:center;font-weight:600;flex-direction:column;gap:1px;background:#fff;color:#243447}.top-cal-cell.other{color:#C7C7CC;font-weight:400;cursor:default;background:transparent}.top-cal-cell.open-day{background:#1677D0;color:#fff;font-weight:700;box-shadow:0 3px 8px rgba(22,119,208,.25)}.top-cal-cell.closed-day{background:#FFE0E0;color:#B00020;cursor:default}.top-cal-cell.full-day{background:#EEF1F5;color:#98A2B0;cursor:default}.top-cal-cell.today{outline:2.5px solid #123E70;outline-offset:-2.5px}.top-cal-cell.selected{box-shadow:inset 0 0 0 2px #123E70}.top-cal-soon{margin-top:14px;text-align:left}.top-cal-soon-title{font-size:14px;font-weight:700;color:#123E70;margin-bottom:7px}.top-cal-soon-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#EEF7FF;border:1px solid #CFE6FB;border-radius:11px;padding:12px 13px;margin-bottom:6px;font-size:15px;font-weight:700;color:#123E70;cursor:pointer;font-family:inherit;text-align:left;min-height:48px}.top-cal-soon-row:active{opacity:.7}.top-cal-soon-row .go{color:#1677D0;font-size:14px;white-space:nowrap}.top-cal-soon-none{font-size:13px;color:#8E8E93;text-align:center;padding:8px 0 2px}.sched-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #F2F2F7;min-height:44px}
 .sched-time{font-size:12px;color:#8E8E93;min-width:38px}
 .sched-name{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .chip{display:inline-flex;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
@@ -324,18 +324,19 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
           <button class="tp-show" onclick="topCalShow()">表示<span class="tp-chev">›</span></button>
         </div>
         <div id="top-cal-content" style="display:none">
-          <div id="top-cal-notice" style="font-size:12px;font-weight:400;color:#000;text-align:center;margin-bottom:10px"></div>
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
             <button class="btn btn-sm" onclick="topCalNav(-1)">‹</button>
-            <span id="top-cal-label" style="flex:1;text-align:center;font-size:14px;font-weight:600"></span>
+            <span id="top-cal-label" style="flex:1;text-align:center;font-size:17px;font-weight:700;color:#123E70"></span>
             <button class="btn btn-sm" onclick="topCalNav(1)">›</button>
           </div>
           <div id="top-cal-th" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px"></div>
           <div id="top-cal-grid"></div>
-          <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px;font-size:11px;color:#8E8E93">
-            <span><span style="display:inline-block;width:12px;height:12px;border-radius:4px;background:#D1F0DF;vertical-align:-2px;margin-right:3px"></span>空きあり</span>
-            <span><span style="display:inline-block;width:12px;height:12px;border-radius:4px;background:#FFE0E0;vertical-align:-2px;margin-right:3px"></span>休診</span>
+          <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:9px;font-size:12.5px;font-weight:600;color:#5B6B7C">
+            <span><span style="display:inline-block;width:13px;height:13px;border-radius:4px;background:#1677D0;vertical-align:-2px;margin-right:4px"></span>空きあり</span>
+            <span><span style="display:inline-block;width:13px;height:13px;border-radius:4px;background:#FFE0E0;vertical-align:-2px;margin-right:4px"></span>休診</span>
+            <span><span style="display:inline-block;width:13px;height:13px;border-radius:4px;background:#EEF1F5;vertical-align:-2px;margin-right:4px"></span>予約不可</span>
           </div>
+          <div id="top-cal-soon" class="top-cal-soon"></div>
         </div>
       </div>
 
@@ -2155,20 +2156,6 @@ function topCalShow(){
   if(content)content.style.display='block';
   renderTopAvailabilityCalendar();
 }
-function renderTopCalNotice(){
-  const el=document.getElementById('top-cal-notice');
-  if(!el)return;
-  // 1行目：受付終了日の月（設定の「予約受付期間」）。未設定のときは省略
-  let line1='';
-  if(settings.end){
-    const e=parseLocalDate(settings.end);
-    const mm=(e.getFullYear()!==TODAY.getFullYear()?`${e.getFullYear()}年`:'')+`${e.getMonth()+1}月`;
-    line1=`<div>現在、「${mm}まで」の予約を受け付けております。</div>`;
-  }
-  el.innerHTML=line1
-    +'<div>空きのある日付には色がついています。</div>'
-    +'<div style="display:table;margin:6px auto 0;text-align:left">1　担当を選ぶ。<br>2　空きのある日付をクリックして「予約」をする。</div>';
-}
 function renderTopCalTherapistChips(){
   const el=document.getElementById('top-cal-th');
   if(!el)return;
@@ -2246,7 +2233,6 @@ async function renderTopAvailabilityCalendar(){
   const label=document.getElementById('top-cal-label');
   if(!grid||!label)return;
   label.textContent=`${topCalYear}年${topCalMonth+1}月`;
-  renderTopCalNotice();
   renderTopCalTherapistChips();
   grid.innerHTML='<div style="text-align:center;color:#8E8E93;font-size:12px;padding:10px">空き状況を確認中…</div>';
   // トップカレンダーも同じ予約キャッシュを最新DB値で更新してから判定する。
@@ -2258,7 +2244,7 @@ async function renderTopAvailabilityCalendar(){
   const dim=new Date(topCalYear,topCalMonth+1,0).getDate();
   const prevDim=new Date(topCalYear,topCalMonth,0).getDate();
   let html='<div class="cal-grid">';
-  DAY_NAMES.forEach(d=>html+=`<div class="cal-hd">${d}</div>`);
+  DAY_NAMES.forEach((d,i)=>html+=`<div class="cal-hd"${i===0?' style="color:#D64545"':i===6?' style="color:#2563EB"':''}>${d}</div>`);
   for(let i=0;i<first;i++)html+=`<div class="top-cal-cell other">${prevDim-first+i+1}</div>`;
   for(let d=1;d<=dim;d++){
     const ds=`${topCalYear}-${String(topCalMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
@@ -2272,15 +2258,50 @@ async function renderTopAvailabilityCalendar(){
     const isClosedLabel=isHolidayDay||ptLeaveDay;
     if(isClosedLabel&&!hasOpen)cls+=' closed-day';
     else if(hasOpen)cls+=' open-day';
+    else cls+=' full-day';
     if(ds===dateStr(TODAY))cls+=' today';
     if(ds===pubTargetDate)cls+=' selected';
     const clickable=hasOpen&&!isPast;
-    html+=`<div class="${cls}" ${clickable?`onclick="openPublicDate('${ds}','${topCalTherapist}')"`:''}>${d}${hasOpen?'<span style="font-size:9px;font-weight:600">空きあり</span>':(isClosedLabel?`<span style="font-size:8px">休</span>`:'')}</div>`;
+    html+=`<div class="${cls}" ${clickable?`onclick="openPublicDate('${ds}','${topCalTherapist}')"`:''}>${d}${(!hasOpen&&isClosedLabel)?'<span style="font-size:9.5px;font-weight:600">休診</span>':''}</div>`;
   }
   const rem=(7-((first+dim)%7))%7;
   for(let i=1;i<=rem;i++)html+=`<div class="top-cal-cell other">${i}</div>`;
   html+='</div>';
   grid.innerHTML=html;
+  renderTopCalSoon();
+}
+// 案4: カレンダーの下に、選択中の担当の「直近の空き」を日付順に表示する。
+// 空き判定はカレンダーと同じ topCalHasOpen / isOpenStartFromCurrentCache を使う（Supabaseの取得方法は変更しない）。
+let topCalSoonSeq=0;
+async function renderTopCalSoon(){
+  const el=document.getElementById('top-cal-soon');
+  if(!el)return;
+  const therapist=topCalTherapist;
+  const seq=++topCalSoonSeq;
+  el.innerHTML=`<div class="top-cal-soon-title">直近の空き（${getStaffName(therapist)}）</div><div class="top-cal-soon-none">空き状況を確認中…</div>`;
+  // 今日から受付終了日まで（未設定なら62日先まで）を最新データで確認する
+  let end=addDays(TODAY,62);
+  if(settings.end){const e=parseLocalDate(settings.end);if(e<end)end=e;}
+  if(end<TODAY){el.innerHTML='';return;}
+  await refreshBookingsForDateRange(dateStr(TODAY),dateStr(end));
+  if(seq!==topCalSoonSeq||therapist!==topCalTherapist)return; // 担当切替などで古くなったら描画しない
+  const found=[];
+  for(let d=new Date(TODAY);d<=end&&found.length<3;d=addDays(d,1)){
+    const ds=dateStr(d);
+    if(!topCalHasOpen(ds,therapist))continue;
+    const firstTime=timesForDate(ds,therapist).find(t=>isOpenStartFromCurrentCache(ds,therapist,t));
+    found.push({ds,d:new Date(d),firstTime});
+  }
+  let html=`<div class="top-cal-soon-title">直近の空き（${getStaffName(therapist)}）</div>`;
+  if(!found.length){
+    html+='<div class="top-cal-soon-none">受付期間内に空きはありません。</div>';
+  }else{
+    found.forEach(f=>{
+      const label=`${f.d.getMonth()+1}月${f.d.getDate()}日（${DAY_NAMES[f.d.getDay()]}）`+(f.firstTime?`　${normalizeTime(f.firstTime)}〜空きあり`:'');
+      html+=`<button class="top-cal-soon-row" onclick="openPublicDate('${f.ds}','${therapist}')"><span>${label}</span><span class="go">予約する ›</span></button>`;
+    });
+  }
+  el.innerHTML=html;
 }
 function openPublicDate(ds,therapistId=''){
   pubTargetDate=ds;
