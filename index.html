@@ -84,7 +84,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
 .cal-pt{display:block;font-size:8px;line-height:1.25;font-weight:600;margin-top:2px;word-break:break-all}
 .cal-pt-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #F2F2F7;font-size:13px}
 .cal-pt-row:last-child{border-bottom:none}
-#top-cal-grid .cal-grid{gap:4px}#top-cal-grid .cal-hd{font-size:13px;font-weight:700;color:#5B6B7C;padding:4px 0}.top-cal-cell{font-size:16px;text-align:center;padding:5px 2px;border-radius:9px;cursor:pointer;min-height:46px;display:flex;align-items:center;justify-content:center;font-weight:600;flex-direction:column;gap:1px;background:#fff;color:#243447}.top-cal-cell.other{color:#C7C7CC;font-weight:400;cursor:default;background:transparent}.top-cal-cell.open-day{background:#1677D0;color:#fff;font-weight:700;box-shadow:0 3px 8px rgba(22,119,208,.25)}.top-cal-cell.closed-day{background:#FFE0E0;color:#B00020;cursor:default}.top-cal-cell.full-day{background:#EEF1F5;color:#98A2B0;cursor:default}.top-cal-cell.today{outline:2.5px solid #123E70;outline-offset:-2.5px}.top-cal-cell.selected{box-shadow:inset 0 0 0 2px #123E70}.top-cal-soon{margin-top:14px;text-align:left}.top-cal-soon-title{font-size:14px;font-weight:700;color:#123E70;margin-bottom:7px}.top-cal-soon-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#EEF7FF;border:1px solid #CFE6FB;border-radius:11px;padding:12px 13px;margin-bottom:6px;font-size:15px;font-weight:700;color:#123E70;cursor:pointer;font-family:inherit;text-align:left;min-height:48px}.top-cal-soon-row:active{opacity:.7}.top-cal-soon-row .go{color:#1677D0;font-size:14px;white-space:nowrap}.top-cal-soon-none{font-size:13px;color:#8E8E93;text-align:center;padding:8px 0 2px}.sched-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #F2F2F7;min-height:44px}
+#top-cal-grid .cal-grid{gap:4px}#top-cal-grid .cal-hd{font-size:13px;font-weight:700;color:#5B6B7C;padding:4px 0}.top-cal-cell{font-size:16px;text-align:center;padding:5px 2px;border-radius:9px;cursor:pointer;min-height:46px;display:flex;align-items:center;justify-content:center;font-weight:600;flex-direction:column;gap:1px;background:#fff;color:#243447}.top-cal-cell.other{color:#C7C7CC;font-weight:400;cursor:default;background:transparent}.top-cal-cell.open-day{background:#1677D0;color:#fff;font-weight:700;box-shadow:0 3px 8px rgba(22,119,208,.25)}.top-cal-cell.closed-day{background:#FFE0E0;color:#B00020;cursor:default}.top-cal-cell.full-day{background:#EEF1F5;color:#98A2B0;cursor:default}.top-cal-cell.today{outline:2.5px solid #123E70;outline-offset:-2.5px}.top-cal-cell.selected{box-shadow:inset 0 0 0 2px #123E70}.top-cal-soon{margin-top:14px;text-align:left}.top-cal-soon-title{font-size:14px;font-weight:700;color:#123E70;margin-bottom:7px}.top-cal-soon-row{width:100%;display:flex;align-items:flex-start;gap:10px;background:#EEF7FF;border:1px solid #CFE6FB;border-radius:11px;padding:12px 13px;margin-bottom:6px;font-size:15px;font-weight:400;line-height:1.7;color:#123E70;cursor:pointer;font-family:inherit;text-align:left;min-height:48px}.top-cal-soon-date{white-space:nowrap}.top-cal-soon-times{flex:1}.top-cal-soon-times span{display:block;white-space:nowrap}.top-cal-soon-row:active{opacity:.7}.top-cal-soon-row .go{color:#1677D0;font-size:14px;font-weight:400;white-space:nowrap;align-self:center}.top-cal-soon-none{font-size:13px;color:#8E8E93;text-align:center;padding:8px 0 2px}.sched-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #F2F2F7;min-height:44px}
 .sched-time{font-size:12px;color:#8E8E93;min-width:38px}
 .sched-name{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .chip{display:inline-flex;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
@@ -2289,16 +2289,16 @@ async function renderTopCalSoon(){
   for(let d=new Date(TODAY);d<=end&&found.length<3;d=addDays(d,1)){
     const ds=dateStr(d);
     if(!topCalHasOpen(ds,therapist))continue;
-    const firstTime=timesForDate(ds,therapist).find(t=>isOpenStartFromCurrentCache(ds,therapist,t));
-    found.push({ds,d:new Date(d),firstTime});
+    const openTimes=timesForDate(ds,therapist).filter(t=>isOpenStartFromCurrentCache(ds,therapist,t));
+    found.push({ds,d:new Date(d),openTimes});
   }
   let html=`<div class="top-cal-soon-title">直近の空き（${getStaffName(therapist)}）</div>`;
   if(!found.length){
     html+='<div class="top-cal-soon-none">受付期間内に空きはありません。</div>';
   }else{
     found.forEach(f=>{
-      const label=`${f.d.getMonth()+1}月${f.d.getDate()}日（${DAY_NAMES[f.d.getDay()]}）`+(f.firstTime?`　${normalizeTime(f.firstTime)}〜空きあり`:'');
-      html+=`<button class="top-cal-soon-row" onclick="openPublicDate('${f.ds}','${therapist}')"><span>${label}</span><span class="go">予約する ›</span></button>`;
+      const timesHtml=f.openTimes.map(t=>`<span>${normalizeTime(t)}〜</span>`).join('');
+      html+=`<button class="top-cal-soon-row" onclick="openPublicDate('${f.ds}','${therapist}')"><span class="top-cal-soon-date">${f.d.getMonth()+1}月${f.d.getDate()}日（${DAY_NAMES[f.d.getDay()]}）</span><span class="top-cal-soon-times">${timesHtml}</span><span class="go">予約する ›</span></button>`;
     });
   }
   el.innerHTML=html;
