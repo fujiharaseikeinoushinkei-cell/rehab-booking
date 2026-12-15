@@ -275,7 +275,33 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-cal-sub{font-size:12px;color:#416789}
     #s-top .tp-show{border-color:#d9e2eb;border-radius:9px;padding:10px;font-size:14px;color:#123e70}
     #s-top .tp-caution{border-radius:10px}
-    #s-top .tp-links-card{border-color:#e4edf5;border-radius:13px;box-shadow:0 2px 9px rgba(26,71,110,.05)}
+    #s-top .tp-links-card{border-color:#e4edf5;border-radius:13px;box-shadow:0 2px 9px rgba(26,71,110,.05);padding:14px 12px}
+    #s-top .tp-pickup-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 9px}
+    #s-top .tp-pickup-head b{font-size:18px;letter-spacing:.14em;color:#123e70}
+    #s-top .tp-pickup-head button{background:none;border:none;font-size:11.5px;color:#5b6b7c;cursor:pointer;font-family:inherit;padding:4px 2px;min-height:0}
+    #s-top .tp-pickup-row{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory}
+    #s-top .tp-pickup-card{flex:0 0 158px;scroll-snap-align:start;text-align:left;background:#fff;border:1px solid #f3d9e4;border-radius:12px;padding:10px 11px;cursor:pointer;font-family:inherit;box-shadow:0 2px 7px rgba(190,60,110,.08);min-height:104px}
+    #s-top .tp-pickup-card .tag{display:inline-block;background:#e91e63;color:#fff;font-size:9.5px;font-weight:700;border-radius:4px;padding:2px 6px;margin-bottom:6px}
+    #s-top .tp-pickup-card .date{display:block;font-size:10.5px;color:#9aa5b1;margin-bottom:3px}
+    #s-top .tp-pickup-card .ttl{display:block;font-size:12.5px;font-weight:600;line-height:1.55;color:#243447}
+    #s-top .tp-banner{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:#fff;border-radius:12px;padding:11px 12px;margin-top:9px;cursor:pointer;font-family:inherit;min-height:0}
+    #s-top .tp-banner:active{opacity:.75}
+    #s-top .tp-banner-aging{border:1.5px solid #f0c4d6;box-shadow:0 3px 10px rgba(190,60,110,.10)}
+    #s-top .tp-banner-aging .ic{font-size:27px;flex-shrink:0}
+    #s-top .tp-banner-aging .main{flex:1;min-width:0}
+    #s-top .tp-banner-aging .t{display:block;font-size:19px;font-weight:800;color:#222;letter-spacing:.02em;line-height:1.25}
+    #s-top .tp-banner-aging .sub{display:block;font-size:10px;color:#666;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #s-top .tp-banner-aging .badge{flex-shrink:0;border:1.5px solid #e58bb1;border-radius:7px;color:#c2185b;font-size:8.5px;font-weight:700;line-height:1.45;text-align:center;padding:4px 6px}
+    #s-top .tp-banner-tore{border:1.5px solid #bfe3c2;background:linear-gradient(90deg,#f4fbf4,#fff);box-shadow:0 3px 10px rgba(46,125,50,.08)}
+    #s-top .tp-banner-tore .ic{font-size:27px;flex-shrink:0}
+    #s-top .tp-banner-tore .main{flex:1;min-width:0}
+    #s-top .tp-banner-tore .t{display:block;font-size:18px;font-weight:800;color:#2e7d32;letter-spacing:.04em;line-height:1.25}
+    #s-top .tp-banner-tore .sub{display:block;font-size:10px;color:#5f7a61;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #s-top .tp-banner .chev{color:#b7c3cf;font-size:18px;flex-shrink:0}
+    #s-top .tp-icon-row{display:flex;gap:6px;margin-top:10px}
+    #s-top .tp-icon-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:6px 2px;cursor:pointer;font-family:inherit;min-height:0}
+    #s-top .tp-icon-box{width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid #e5e5ea;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+    #s-top .tp-icon-label{font-size:11px;color:#1c1c1e;line-height:1.3;text-align:center}
     #s-top .tp-foot{color:#1a6cae;letter-spacing:.08em;padding:13px 0 7px}
     @media (max-width:360px){
       #s-top .tp-header{padding-left:9px;padding-right:9px}
@@ -813,11 +839,20 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <div class="card">
       <div style="font-size:14px;font-weight:600;margin-bottom:6px">外部リンク設定（最大4つ）</div>
       <p style="font-size:12px;color:#8E8E93;margin-bottom:12px;line-height:1.6">
-        トップページ下部に、アイコンが横に4つ並びます。表示名を空欄にしたリンクは表示されません。URLが空欄のリンクは、押すと「現在準備中です。」と表示されます。
+        トップページ下部に表示されます。老化予防ラボ・みんなの自主トレ・インスタグラムは専用の見た目になります。表示名を空欄にしたリンクは表示されません。URLが空欄のリンクは、押すと「現在準備中です。」と表示されます。
       </p>
       <div id="el-form"></div>
       <button class="btn btn-primary btn-block" onclick="saveExternalLinks()">保存する</button>
       <p id="ext-links-saved" style="font-size:13px;color:#34C759;margin-top:8px;display:none;text-align:center">✓ 保存しました</p>
+      <div style="border-top:1px solid #E5E5EA;margin-top:16px;padding-top:14px">
+        <div style="font-size:14px;font-weight:600;margin-bottom:6px">PICK UP（老化予防ラボ更新情報）</div>
+        <p style="font-size:12px;color:#8E8E93;margin-bottom:8px;line-height:1.6">
+          トップページのリンク欄の上に表示されます。1行に1件、「日付|タイトル」の形で入力してください（例：2026.12.14|昼寝は長さと時刻で変わる）。上から3件まで表示され、押すと老化予防ラボへ移動します。空欄にすると表示されません。
+        </p>
+        <textarea id="pickup-news-input" rows="4" style="width:100%;border:1px solid #D1D1D6;border-radius:10px;padding:10px;font-size:14px;font-family:inherit;line-height:1.6" placeholder="2026.12.14|記事タイトル"></textarea>
+        <button class="btn btn-primary btn-block" style="margin-top:8px" onclick="savePickupNews()">PICK UPを保存する</button>
+        <p id="pickup-news-saved" style="font-size:13px;color:#34C759;margin-top:8px;display:none;text-align:center">✓ 保存しました</p>
+      </div>
     </div>
 
     <div class="card">
@@ -940,7 +975,13 @@ let externalLinks=[
   {label:'',url:'',icon:'🔗'},
   {label:'',url:'',icon:'🔗'}
 ];
-let externalLinksFromDb=false;                 // 新しい形式（external_links）が保存済みか
+let externalLinksFromDb=false;
+// PICK UP（老化予防ラボ更新情報）：1件＝「日付|タイトル」。管理画面の外部リンク設定で編集できる
+let pickupNews=[
+  '2026.12.14|老化細胞を除く注射薬UBX1325、糖尿病の目の病気で第2b相。主要な基準には届かず',
+  '2026.12.14|昼寝は長さと時刻で変わる。夜の眠りを妨げにくい目安',
+  '2026.12.14|果物は糖分が心配？量と食べ方の考え方'
+];                 // 新しい形式（external_links）が保存済みか
 const legacyLinks={homepage:'',instagram:''};  // 以前の「ホームページ」「Instagram」の設定（新しい設定を保存するまでは3つ目・4つ目に引き続き表示）
 let slotDefs=[];
 let holidays=new Set();
@@ -1558,6 +1599,12 @@ async function loadAllData(){
           externalLinksFromDb=true;
         }
       }catch(e){console.warn('外部リンクの読み込みに失敗しました',e);}
+    }
+    if(r.key==='pickup_news'){
+      try{
+        const parsed=JSON.parse(r.value||'[]');
+        if(Array.isArray(parsed))pickupNews=parsed.map(x=>String(x||'').trim()).filter(Boolean);
+      }catch(e){console.warn('PICK UPの読み込みに失敗しました',e);}
     }
     if(r.key==='patient_mypage_notes'){
       try{
@@ -5869,20 +5916,71 @@ function normalizeExternalUrl(u){
   const withScheme=/^[a-z][a-z0-9+.-]*:/i.test(t)?t:'https://'+t;
   return /^https?:\/\//i.test(withScheme)?withScheme:'';   // http(s) 以外（javascript: など）は使わない
 }
-// トップページ：表示名のあるリンクを、アイコン（横4列）で表示する
+// トップページ：PICK UP（老化予防ラボ更新情報）＋横長バナー（老化予防ラボ／みんなの自主トレ）＋アイコン行
+function topLinkKind(l){
+  const t=String(l.label||'')+' '+String(l.url||'');
+  if(/aging-lab|老化予防/.test(t))return 'aging';
+  if(/tore-site|自主トレ/.test(t))return 'tore';
+  if(/instagram|インスタ/.test(t))return 'instagram';
+  return 'icon';
+}
+const INSTAGRAM_SVG='<svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="ig-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".65" stop-color="#d62976"/><stop offset=".85" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect x="3" y="3" width="42" height="42" rx="12" fill="url(#ig-grad)"/><circle cx="24" cy="24" r="9.5" fill="none" stroke="#fff" stroke-width="3.4"/><circle cx="36.5" cy="11.5" r="2.6" fill="#fff"/></svg>';
 function renderTopLinks(){
   const el=document.getElementById('top-external-links');
   if(!el)return;
-  const items=getExternalLinks().map((l,i)=>({...l,i})).filter(l=>String(l.label||'').trim());
+  const items=getExternalLinks().map((l,i)=>({...l,i,kind:topLinkKind(l)})).filter(l=>String(l.label||'').trim());
   const card=document.getElementById('top-links-card');
   if(!items.length){el.style.display='none';el.innerHTML='';if(card)card.style.display='none';return;}
   if(card)card.style.display='block';
-  el.style.display='grid';
-  el.style.gridTemplateColumns='repeat(4,1fr)';
-  el.style.gap='8px';
-  el.innerHTML=items.map(l=>`<button onclick="openExternalLink(${l.i})" style="display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:6px 2px;cursor:pointer;min-height:0;width:auto;box-shadow:none">
-    <span style="width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid #E5E5EA;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 1px 3px rgba(0,0,0,.08)">${anEsc(l.icon||'🔗')}</span>
-    <span style="font-size:11px;color:#1C1C1E;line-height:1.3;text-align:center;word-break:break-all">${anEsc(l.label)}</span></button>`).join('');
+  el.style.display='block';
+  const aging=items.find(l=>l.kind==='aging');
+  const tore=items.find(l=>l.kind==='tore');
+  const icons=items.filter(l=>l.kind==='icon'||l.kind==='instagram');
+  let html='';
+  // PICK UP：老化予防ラボの更新情報（押すと老化予防ラボへ）
+  const news=(pickupNews||[]).slice(0,3);
+  if(aging&&news.length){
+    html+='<div class="tp-pickup-head"><b>PICK UP</b><button onclick="openExternalLink('+aging.i+')">すべてみる ›</button></div>';
+    html+='<div class="tp-pickup-row">'+news.map(line=>{
+      const parts=String(line).split('|');
+      const date=parts.length>1?parts[0].trim():'';
+      const title=(parts.length>1?parts.slice(1).join('|'):parts[0]).trim();
+      return '<button class="tp-pickup-card" onclick="openExternalLink('+aging.i+')"><span class="tag">老化予防ラボ</span>'
+        +(date?'<span class="date">'+anEsc(date)+' 更新</span>':'')
+        +'<span class="ttl">'+anEsc(title)+'</span></button>';
+    }).join('')+'</div>';
+  }
+  if(aging){
+    html+='<button class="tp-banner tp-banner-aging" onclick="openExternalLink('+aging.i+')">'
+      +'<span class="ic">🧬</span><span class="main"><span class="t">老化予防ラボ</span>'
+      +'<span class="sub">健康長寿と若々しさのニュースメディア</span></span>'
+      +'<span class="badge">藤原整形脳神経<br>リハビリクリニック<br>理学療法士監修</span></button>';
+  }
+  if(tore){
+    html+='<button class="tp-banner tp-banner-tore" onclick="openExternalLink('+tore.i+')">'
+      +'<span class="ic">🌱</span><span class="main"><span class="t">みんなの自主トレ</span>'
+      +'<span class="sub">〜毎日の小さな一歩、未来のあなたをつくる〜</span></span>'
+      +'<span class="chev">›</span></button>';
+  }
+  if(icons.length){
+    html+='<div class="tp-icon-row">'+icons.map(l=>
+      '<button class="tp-icon-item" onclick="openExternalLink('+l.i+')">'
+      +'<span class="tp-icon-box">'+(l.kind==='instagram'?INSTAGRAM_SVG:anEsc(l.icon||'🔗'))+'</span>'
+      +'<span class="tp-icon-label">'+anEsc(l.label)+'</span></button>').join('')+'</div>';
+  }
+  el.innerHTML=html;
+}
+async function savePickupNews(){
+  const input=document.getElementById('pickup-news-input');
+  const lines=String(input?.value||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  pickupNews=lines;
+  await dbSaveSetting('pickup_news',JSON.stringify(lines));
+  await dbLog('admin','save_pickup_news',lines.join(' ／ ')||'PICK UPなし');
+  renderTopLinks();
+  const msg=document.getElementById('pickup-news-saved');
+  if(msg){msg.style.display='block';setTimeout(()=>msg.style.display='none',2000);}
+  updateLastUpdated();
+  showToast('PICK UPを保存しました','#34C759');
 }
 // クリック：URLがあれば別タブで開く。URLが空欄なら「現在準備中です。」を表示する
 function openExternalLink(i){
@@ -5897,6 +5995,8 @@ function openExternalLink(i){
 }
 // 設定画面：4つ分の入力欄
 function populateExternalLinkInputs(){
+  const pickupInput=document.getElementById('pickup-news-input');
+  if(pickupInput)pickupInput.value=(pickupNews||[]).join('\n');
   const el=document.getElementById('el-form');
   if(!el)return;
   el.innerHTML=getExternalLinks().map((l,i)=>`<div style="border:1px solid #E5E5EA;border-radius:12px;padding:10px;margin-bottom:10px">
