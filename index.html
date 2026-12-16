@@ -680,6 +680,38 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     </div>
     <div style="font-size:14px;font-weight:600;margin-bottom:10px;margin-top:4px">現在の枠一覧</div>
     <div id="slot-list"></div>
+
+    <!-- 臨時リハビリ時間枠（担当・月限定） -->
+    <div style="font-size:14px;font-weight:600;margin:20px 0 12px">臨時リハビリ時間枠</div>
+    <div class="card">
+      <div class="notice notice-blue" style="margin-bottom:12px;line-height:1.7">
+        指定した担当・月だけ、通常枠と置き換える（または通常枠に追加する）期間限定の枠です。<br>
+        例：PT深澤だけ2027年2月は臨時枠で予約を受け付け、他のスタッフは通常枠のまま、3月からは自動で通常枠に戻ります。<br>
+        実績表の単位数・営業日数も、この臨時枠に合わせて集計します。休診日とPT休暇は臨時枠より優先されます。
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="input-group"><label>担当</label>
+          <select id="temp-slot-th" onchange="loadTemporarySlotEditor()"></select>
+        </div>
+        <div class="input-group"><label>臨時月</label>
+          <input type="month" id="temp-slot-month" onchange="loadTemporarySlotEditor()">
+        </div>
+      </div>
+      <div class="input-group"><label>方式</label>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn" id="temp-slot-mode-replace" style="flex:1" onclick="setTemporarySlotMode('replace')">その月だけ置き換える</button>
+          <button type="button" class="btn" id="temp-slot-mode-add" style="flex:1" onclick="setTemporarySlotMode('add')">通常枠に追加する</button>
+        </div>
+      </div>
+      <div id="temp-slot-days"></div>
+      <p id="temp-slot-err" style="font-size:13px;color:#FF3B30;margin:10px 0;display:none;line-height:1.6"></p>
+      <p id="temp-slot-warn" style="font-size:13px;color:#B7791F;margin:10px 0;display:none;line-height:1.6"></p>
+      <p id="temp-slot-saved" style="font-size:13px;color:#34C759;margin:10px 0;display:none;text-align:center">✓ 保存しました</p>
+      <button class="btn btn-primary btn-block" onclick="saveTemporarySlotRule()">臨時枠を保存する</button>
+      <button class="btn btn-block btn-danger" id="temp-slot-delete" style="margin-top:8px;display:none" onclick="deleteTemporarySlotRule()">この臨時枠を削除する（通常枠に戻す）</button>
+    </div>
+    <div style="font-size:14px;font-weight:600;margin-bottom:10px;margin-top:4px">設定済みの臨時枠</div>
+    <div id="temp-slot-rule-list"></div>
   </div>
 
   <!-- 休診日 -->
@@ -923,7 +955,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
       ※「実際取得単位数」は予約ステータスが「実施済」の単位数を集計します。<br>
       ※「予定取得単位数」は、その月の「予約」と「実施済」の単位数の総和です（参考予約・不在・キャンセルは含みません）。<br>
       ※「キャンセル数」は「お知らせ」内の「患者からの予約変更」に記録された患者自身のキャンセルを1件=2単位として集計します。<br>
-      ※「予約空き数」は設定された空き枠を1枠=2単位として集計します。<br>
+      ※「予約空き数」は設定された空き枠を1枠=2単位として集計します（臨時リハビリ時間枠は、その枠の単位数で集計します）。<br>
       ※「担当者別」は、その月に実施済となった患者のユニーク人数。「運動器患者数」は担当者別患者数の総和です。<br>
       ※「新規患者数（介護保険なし）」は、「患者管理」の「リハビリ開始日」がその月で、介護保険が「無」の患者数です。<br>
       ※「新規患者数（介護保険あり）」は、「リハビリ開始日」がその月で、介護保険が「有」の患者数です。<br>
@@ -984,6 +1016,8 @@ let pickupNews=[
 ];                 // 新しい形式（external_links）が保存済みか
 const legacyLinks={homepage:'',instagram:''};  // 以前の「ホームページ」「Instagram」の設定（新しい設定を保存するまでは3つ目・4つ目に引き続き表示）
 let slotDefs=[];
+let temporarySlotRules=[]; // 臨時リハビリ時間枠 [{id,therapist,month:'YYYY-MM',mode:'replace'|'add',days:{1:[{time,unit}],...,6:[...]}}]
+let tempSlotEditor={mode:'replace',days:{1:[],2:[],3:[],4:[],5:[],6:[]}}; // 管理画面の編集中データ
 let holidays=new Set();
 let holidayData=[];   // 全休診日レコード（period情報含む）
 let leaves={};
@@ -1212,9 +1246,14 @@ function isMorningOff(ds,time){
 function isTherapistOff(ds,th){
   // 臨時営業日として個別に開放されている場合は、通常の休診ルールを上書きして営業扱いにする
   if(hasSpecialBusinessDay(ds,th))return false;
+  // 休診日（祝日・臨時休診）は臨時リハビリ時間枠より優先する
+  if(isHoliday(ds))return true;
+  const lv=leaveData.find(l=>l.therapist===th&&l.leave_date===ds);
+  if(lv&&(lv.half_type||'full')==='full')return true;
+  // 臨時リハビリ時間枠がある日は、曜日による通常の営業パターン（休診曜日など）より優先して営業扱いにする
+  if(tempSlotsForDate(ds,th).length)return false;
   // 全休の場合のみisLeave（日ごとの判定）
   if(isDayOff(ds))return true;
-  const lv=leaveData.find(l=>l.therapist===th&&l.leave_date===ds);
   if(!lv)return false;
   return (lv.half_type||'full')==='full';
 }
@@ -1225,10 +1264,17 @@ function isWithinBusinessHours(ds,th,time){
   if(th&&isSpecialOpenAt(ds,th,time)){
     return true; // 臨時営業日は休診日より優先
   }
+  // 休診日（祝日・臨時休診とその時間帯）は臨時リハビリ時間枠より優先する
+  if(isHoliday(ds)||isHolidayPeriodOff(ds,time))return false;
+  // 臨時リハビリ時間枠の時間内は、曜日による通常の営業パターンより優先して営業時間内とする
+  // （実績表で臨時枠の実施済が除外されないようにするため）
+  if(th&&tempCoveringSlot(ds,th,time))return true;
+  // 置き換え方式の月・担当では、臨時枠（と臨時営業日）以外の時間は営業時間外
+  const tempRule=th?tempRuleFor(ds,th):null;
+  if(tempRule&&tempRule.mode==='replace')return false;
   if(isDayOff(ds))return false;
   if(isAfternoonOff(ds,time))return false;
   if(isMorningOff(ds,time))return false;
-  if(isHolidayPeriodOff(ds,time))return false;
   return true;
 }
 // 担当者ごとの1日の営業日数（全日=1／午前のみ・午後のみ=0.5／休診=0、臨時営業日は合計時間で判定、PT休暇を控除）
@@ -1263,11 +1309,20 @@ function isSlotAvailable(ds,time,th){
     if(isLeaveForSlot(ds,th,time))return false;
     return true;
   }
+  // 休診日（祝日・臨時休診とその時間帯）は臨時リハビリ時間枠より優先する
+  if(isHoliday(ds)||isHolidayPeriodOff(ds,time))return false;
+  // 臨時リハビリ時間枠の時間内は、曜日による通常の営業パターンより優先して予約可能
+  // （例：通常は休みの土曜に臨時枠を設定したら予約できる。PT休暇は従来どおりブロックする）
+  if(th&&tempCoveringSlot(ds,th,time)){
+    if(isLeaveForSlot(ds,th,time))return false;
+    return true;
+  }
+  // 置き換え方式の月・担当では、臨時枠（と臨時営業日）以外の時間は予約不可
+  const tempRule=th?tempRuleFor(ds,th):null;
+  if(tempRule&&tempRule.mode==='replace')return false;
   if(isDayOff(ds))return false;
   if(isAfternoonOff(ds,time))return false;
   if(isMorningOff(ds,time))return false;
-  // 休診日の時間帯チェック
-  if(isHolidayPeriodOff(ds,time))return false;
   // PT休暇チェック（th指定時）
   if(th&&isLeaveForSlot(ds,th,time))return false;
   return true;
@@ -1325,6 +1380,75 @@ function slotDefsForDay(dow,therapist){
     .map(s=>normalizeTime(s.time_slot))
     .filter((v,i,a)=>a.indexOf(v)===i) // 重複除去
     .sort((a,b)=>timeMins(a)-timeMins(b));
+}
+
+// ---- 臨時リハビリ時間枠（担当・月限定） ----
+// system_settings の key='temporary_slot_rules' にJSON配列で保存する。
+// ルール例：{id,therapist:'fukasawa',month:'2027-02',mode:'replace',days:{1:[{time:'9:00',unit:2}],...,6:[...]}}
+// unit は「その枠で取れる最大単位数」（1単位=20分）。
+function normalizeTemporarySlotRules(parsed){
+  if(!Array.isArray(parsed))return [];
+  const out=[];
+  parsed.forEach(r=>{
+    if(!r||!r.therapist||!/^\d{4}-\d{2}$/.test(String(r.month||'')))return;
+    const days={1:[],2:[],3:[],4:[],5:[],6:[]};
+    for(let dow=1;dow<=6;dow++){
+      const arr=(r.days&&(r.days[dow]||r.days[String(dow)]))||[];
+      if(!Array.isArray(arr))continue;
+      arr.forEach(x=>{
+        const time=normalizeTime(String((x&&x.time)||''));
+        if(!/^\d{1,2}:\d{2}$/.test(time))return;
+        const unit=Math.min(6,Math.max(1,parseInt(x.unit)||2));
+        if(!days[dow].some(y=>y.time===time))days[dow].push({time,unit});
+      });
+      days[dow].sort((a,b)=>timeMins(a.time)-timeMins(b.time));
+    }
+    // 同じ担当・同じ月は1ルールだけ（後から読んだものを優先）
+    const idx=out.findIndex(y=>y.therapist===r.therapist&&y.month===r.month);
+    const rule={id:String(r.id||`temp_${r.therapist}_${r.month}`),therapist:String(r.therapist),month:String(r.month),mode:r.mode==='add'?'add':'replace',days};
+    if(idx>=0)out[idx]=rule;else out.push(rule);
+  });
+  return out;
+}
+function tempRuleFor(ds,therapist){
+  if(!ds||!therapist)return null;
+  const month=String(ds).slice(0,7);
+  return temporarySlotRules.find(r=>r.therapist===therapist&&r.month===month)||null;
+}
+function tempSlotsForDate(ds,therapist){
+  const rule=tempRuleFor(ds,therapist);
+  if(!rule)return [];
+  const dow=parseLocalDate(ds).getDay();
+  return (rule.days[dow]||[]).slice();
+}
+// 開始時間がちょうど一致する臨時枠
+function tempSlotAt(ds,therapist,time){
+  const nt=normalizeTime(time);
+  return tempSlotsForDate(ds,therapist).find(x=>x.time===nt)||null;
+}
+// time が臨時枠の時間内（開始〜開始+単位数×20分の手前）に入る場合、その枠を返す
+function tempCoveringSlot(ds,therapist,time){
+  const t=timeMins(time);
+  return tempSlotsForDate(ds,therapist).find(x=>{
+    const start=timeMins(x.time);
+    return t>=start&&t<start+x.unit*20;
+  })||null;
+}
+// その開始時間で取れる最大単位数（臨時枠でない場合は null）
+function tempSlotMaxUnit(ds,therapist,time){
+  const slot=tempSlotAt(ds,therapist,time);
+  return slot?slot.unit:null;
+}
+// 実績表の枠数集計用：その枠の単位数（通常枠・臨時営業日は2単位、臨時枠は設定単位数）
+function slotCapacityUnit(ds,therapist,time){
+  const slot=tempSlotAt(ds,therapist,time);
+  if(!slot)return 2;
+  const rule=tempRuleFor(ds,therapist);
+  // 追加方式で通常枠と重なる場合は、通常枠の2単位と臨時枠の大きい方で数える
+  if(rule&&rule.mode==='add'&&slotDefsForDay(parseLocalDate(ds).getDay(),therapist).includes(normalizeTime(time))){
+    return Math.max(2,slot.unit);
+  }
+  return slot.unit;
 }
 
 // ---- 臨時営業日 ----
@@ -1398,6 +1522,25 @@ function isSpecialGridStart(ds,therapist,time,unit=1){
 function isBookableStart(ds,therapist,time,unit=2){
   const n=Math.max(1,Number(unit)||2);
   const nt=normalizeTime(time);
+  // 臨時リハビリ時間枠：開始時間は枠の開始時刻のみ、単位数は枠の最大単位数まで。
+  // 枠の途中（開始+20分など）から始める場合は、枠の残り単位数まで（管理者の1単位・後半登録用）。
+  const tempSlot=tempSlotAt(ds,therapist,nt);
+  const tempCover=tempSlot||tempCoveringSlot(ds,therapist,nt);
+  if(tempCover&&!isSpecialBusinessSlot(ds,therapist,nt)){
+    const offsetUnits=Math.round((timeMins(nt)-timeMins(tempCover.time))/20);
+    if(offsetUnits<0||(timeMins(nt)-timeMins(tempCover.time))%20!==0)return false;
+    if(n>tempCover.unit-offsetUnits)return false;
+    if(isHoliday(ds))return false;
+    for(let i=0;i<n;i++){
+      const t=addMinutesToTime(nt,i*20);
+      if(isHolidayPeriodOff(ds,t))return false;
+      if(isLeaveForSlot(ds,therapist,t))return false;
+    }
+    return true;
+  }
+  // 置き換え方式の月・担当では、臨時枠と臨時営業日以外の開始時間は予約不可
+  const tempRule=tempRuleFor(ds,therapist);
+  if(tempRule&&tempRule.mode==='replace'&&!isSpecialBusinessSlot(ds,therapist,nt))return false;
   if(!isSlotAvailable(ds,nt,therapist))return false;
   if(isSpecialBusinessRangeCovers(ds,therapist,nt,n)){
     for(let i=0;i<n;i++){
@@ -1415,12 +1558,16 @@ function isBookableStart(ds,therapist,time,unit=2){
   }
   return true;
 }
-// 指定日の「枠設定」による通常の時間帯＋臨時営業日で追加された時間帯を合算して返す
+// 指定日の予約枠の開始時間を返す。
+// 通常は「枠設定」の通常枠＋臨時営業日。臨時リハビリ時間枠がある月・担当では、
+// 置き換え方式なら通常枠を使わず臨時枠のみ、追加方式なら通常枠＋臨時枠（臨時営業日はどちらも加算）。
 function timesForDate(ds,therapist){
   const dow=parseLocalDate(ds).getDay();
-  const defined=slotDefsForDay(dow,therapist);
+  const rule=tempRuleFor(ds,therapist);
+  const temp=tempSlotsForDate(ds,therapist).map(x=>x.time);
+  const defined=(rule&&rule.mode==='replace')?[]:slotDefsForDay(dow,therapist);
   const special=getSpecialTimesForDay(ds,therapist);
-  return [...new Set([...defined,...special])].sort((a,b)=>timeMins(a)-timeMins(b));
+  return [...new Set([...defined,...temp,...special])].sort((a,b)=>timeMins(a)-timeMins(b));
 }
 
 function ensureBookingShape(ds){
@@ -1619,6 +1766,11 @@ async function loadAllData(){
       }catch(e){adminDashboardMemos=[];console.warn('管理画面メモの読み込みに失敗しました',e);}
     }
     if(r.key==='basic_booking_patterns'){ window.__basicBookingPatternsRaw=r.value||''; }
+    if(r.key==='temporary_slot_rules'){
+      try{
+        temporarySlotRules=normalizeTemporarySlotRules(JSON.parse(r.value||'[]'));
+      }catch(e){ temporarySlotRules=[]; console.warn('臨時リハビリ時間枠の読み込みに失敗しました',e); }
+    }
     if(r.key==='confirmed_special_business_days'){
       // 確定済み臨時営業日（過去の臨時営業日一覧の履歴）を復元。これがないと再読み込みで「確定済み」が消える。
       try{
@@ -1808,6 +1960,14 @@ async function dbBookSlot(date,therapist,time,pid,unit=2,reference=false,admin=f
   }
   const slotOk=(admin&&isSpecialGridStart(date,therapist,normTime,Number(unit)||2))||isBookableStart(date,therapist,normTime,Number(unit)||2);
   if(!slotOk){
+    const tempMax=tempSlotMaxUnit(date,therapist,normTime);
+    if(tempMax!==null&&(Number(unit)||2)>tempMax){
+      return{ok:false,reason:`この臨時枠（${normTime}）は最大${tempMax}単位（${tempMax*20}分）までです。単位数を見直してください。`};
+    }
+    const tempRule=tempRuleFor(date,therapist);
+    if(tempRule&&tempRule.mode==='replace'&&!tempSlotAt(date,therapist,normTime)){
+      return{ok:false,reason:`この月は臨時リハビリ時間枠の時間のみ予約できます。別の時間をお選びください。`};
+    }
     return{ok:false,reason:`${normTime}は休診または営業時間外のため予約できません。別の時間をお選びください。`};
   }
 
@@ -2270,7 +2430,8 @@ function topCalHasOpen(ds,onlyTherapist=''){
   return staffList.filter(s=>!onlyTherapist||s.id===onlyTherapist).some(s=>{
     const times=timesForDate(ds,s.id);
     if(!times.length)return false;
-    if(isDayOff(ds)&&!hasSpecialBusinessDay(ds,s.id))return false;
+    // 休診日は臨時枠でも開けない。曜日パターンの休診は臨時枠があれば開ける（判定は isOpenStartFromCurrentCache 側）
+    if(isHoliday(ds)&&!hasSpecialBusinessDay(ds,s.id))return false;
     // トップカレンダーも、週間表・空き状況と同じ共通判定を使用する。
     return times.some(t=>isOpenStartFromCurrentCache(ds,s.id,t));
   });
@@ -2409,7 +2570,7 @@ function switchTab(prefix,name,el){
   if(name==='patients'){showPatientManagementPage('list',document.querySelector('#patient-management-menu .btn'));}
   if(name==='booking')renderBasicBookingTable();
   if(name==='holidays')renderHolidays();
-  if(name==='slots'){populateStaffSelect('slot-th');renderSlotDefs();}
+  if(name==='slots'){populateStaffSelect('slot-th');renderSlotDefs();initTemporarySlotEditor();}
   if(name==='leaves'){populateStaffSelect('lv-th');renderLeaveFilterButtons();leaveFilter=staffList[0]?.id||'';renderLeaves(leaveFilter);}
   if(name==='logs')renderAnalysis(true);
   if(name==='deadline')renderDeadline();
@@ -3048,6 +3209,8 @@ function weekTableBookModal(ds,therapist,time){
   const isBaseSlot=timesForDate(ds,therapist).includes(normalizeTime(time));
   const baseTaken=!!(bookings[ds]?.[therapist]?.[baseTime]);
   const secondTaken=!!(bookings[ds]?.[therapist]?.[secondTime]);
+  // 臨時リハビリ時間枠では、枠の最大単位数を超える選択肢を出さない
+  const tempMax=tempSlotMaxUnit(ds,therapist,baseTime);
   openModal(`<div class="modal-handle"></div>
     <div class="modal-title">📅 代理予約</div>
     <p style="font-size:14px;font-weight:500;margin-bottom:4px">${m}月${day}日（${wd}） ${time}${!isBaseSlot?'　<span style="font-size:12px;color:#8B4500">（1単位・後半20分）</span>':''}</p>
@@ -3070,9 +3233,9 @@ function weekTableBookModal(ds,therapist,time){
         <option value="">今回のみ（${time}に登録）</option>
         ${isBaseSlot?`<option value="monthly">同月分すべて自動登録（${time}）</option>`:''}
         ${baseTaken?'':`<option value="half_1">1単位（${baseTime}）</option>`}
-        ${secondTaken?'':`<option value="half_2">1単位（${secondTime}）</option>`}
-        <option value="three_units">3単位（60分）</option>
-        <option value="four_units">4単位（80分）</option>
+        ${(secondTaken||(tempMax!==null&&tempMax<2))?'':`<option value="half_2">1単位（${secondTime}）</option>`}
+        ${(tempMax!==null&&tempMax<3)?'':'<option value="three_units">3単位（60分）</option>'}
+        ${(tempMax!==null&&tempMax<4)?'':'<option value="four_units">4単位（80分）</option>'}
       </select>
       <p style="font-size:11px;color:#8E8E93;margin-top:6px;line-height:1.5">「1単位」は20分、「2単位」は40分、「3単位」は60分、「4単位」は80分です。臨時営業日の時間内なら、開始時刻から20分刻みで、20分・40分・60分・80分など自由な長さで登録できます。</p>
     </div>
@@ -4727,6 +4890,252 @@ async function deleteSlotDef(id){
   showToast('枠を削除しました');
 }
 
+// ---- 臨時リハビリ時間枠（管理画面） ----
+function tempSlotPadTime(t){
+  const [h,m]=normalizeTime(t).split(':');
+  return `${String(h||'9').padStart(2,'0')}:${String(m||'00').padStart(2,'0')}`;
+}
+function initTemporarySlotEditor(){
+  populateStaffSelect('temp-slot-th');
+  const monthEl=document.getElementById('temp-slot-month');
+  if(monthEl&&!monthEl.value){
+    const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,1);
+    monthEl.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  }
+  loadTemporarySlotEditor();
+  renderTemporarySlotRuleList();
+}
+function loadTemporarySlotEditor(){
+  const th=document.getElementById('temp-slot-th')?.value||staffList[0]?.id||'';
+  const month=document.getElementById('temp-slot-month')?.value||'';
+  const rule=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
+  tempSlotEditor={
+    mode:rule?rule.mode:'replace',
+    days:{1:[],2:[],3:[],4:[],5:[],6:[]}
+  };
+  if(rule){
+    for(let dow=1;dow<=6;dow++){
+      tempSlotEditor.days[dow]=(rule.days[dow]||[]).map(x=>({time:x.time,unit:x.unit}));
+    }
+  }
+  const delBtn=document.getElementById('temp-slot-delete');
+  if(delBtn)delBtn.style.display=rule?'block':'none';
+  const err=document.getElementById('temp-slot-err');if(err)err.style.display='none';
+  const warn=document.getElementById('temp-slot-warn');if(warn)warn.style.display='none';
+  renderTemporarySlotEditor();
+}
+function setTemporarySlotMode(mode){
+  tempSlotEditor.mode=mode==='add'?'add':'replace';
+  renderTemporarySlotEditor();
+}
+function renderTemporarySlotEditor(){
+  const replaceBtn=document.getElementById('temp-slot-mode-replace');
+  const addBtn=document.getElementById('temp-slot-mode-add');
+  const onStyle='flex:1;background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700';
+  const offStyle='flex:1;background:#fff;color:#8E8E93';
+  if(replaceBtn)replaceBtn.style.cssText=tempSlotEditor.mode==='replace'?onStyle:offStyle;
+  if(addBtn)addBtn.style.cssText=tempSlotEditor.mode==='add'?onStyle:offStyle;
+  const el=document.getElementById('temp-slot-days');
+  if(!el)return;
+  let html='';
+  for(let dow=1;dow<=6;dow++){
+    const slots=tempSlotEditor.days[dow]||[];
+    html+=`<div style="border-top:1px solid #E5E5EA;padding:12px 0 4px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="font-weight:700;font-size:15px">${DAY_NAMES[dow]}曜</span>
+        <button type="button" class="btn btn-sm" style="color:#007AFF;border-color:#007AFF;font-weight:700" onclick="addTemporarySlotRow(${dow})">＋ 時間を追加</button>
+      </div>`;
+    if(!slots.length){
+      html+=`<div style="font-size:13px;color:#8E8E93;padding:2px 0 10px">枠なし（この曜日は予約不可）</div>`;
+    }
+    slots.forEach((slot,idx)=>{
+      const unitOptions=[1,2,3,4,5,6].map(u=>`<option value="${u}" ${u===slot.unit?'selected':''}>${u}単位（${u*20}分）</option>`).join('');
+      html+=`<div style="display:grid;grid-template-columns:1fr 150px 40px;gap:8px;align-items:center;margin-bottom:8px">
+        <input type="time" value="${tempSlotPadTime(slot.time)}" onchange="updateTemporarySlotRow(${dow},${idx},'time',this.value)">
+        <select onchange="updateTemporarySlotRow(${dow},${idx},'unit',this.value)">${unitOptions}</select>
+        <button type="button" class="btn btn-sm btn-danger" style="min-width:40px;padding:8px 0" title="この時間を削除" onclick="removeTemporarySlotRow(${dow},${idx})">×</button>
+      </div>`;
+    });
+    html+='</div>';
+  }
+  el.innerHTML=html;
+}
+function addTemporarySlotRow(dow){
+  const slots=tempSlotEditor.days[dow]||(tempSlotEditor.days[dow]=[]);
+  let time='9:00';
+  if(slots.length){
+    const last=[...slots].sort((a,b)=>timeMins(a.time)-timeMins(b.time))[slots.length-1];
+    time=addMinutesToTime(last.time,last.unit*20+10);
+    if(timeMins(time)>=24*60)time='9:00';
+  }
+  slots.push({time,unit:2});
+  slots.sort((a,b)=>timeMins(a.time)-timeMins(b.time));
+  renderTemporarySlotEditor();
+}
+function removeTemporarySlotRow(dow,idx){
+  (tempSlotEditor.days[dow]||[]).splice(idx,1);
+  renderTemporarySlotEditor();
+}
+function updateTemporarySlotRow(dow,idx,field,value){
+  const slot=(tempSlotEditor.days[dow]||[])[idx];
+  if(!slot)return;
+  if(field==='time')slot.time=normalizeTime(value);
+  if(field==='unit')slot.unit=Math.min(6,Math.max(1,parseInt(value)||2));
+}
+// 保存前の検証。問題があれば理由の文字列、なければ null を返す
+function validateTemporarySlotDays(days){
+  let total=0;
+  for(let dow=1;dow<=6;dow++){
+    const slots=[...(days[dow]||[])].sort((a,b)=>timeMins(a.time)-timeMins(b.time));
+    for(let i=0;i<slots.length;i++){
+      const slot=slots[i];
+      total++;
+      if(!/^\d{1,2}:\d{2}$/.test(slot.time||'')||timeMins(slot.time)>=24*60){
+        return `${DAY_NAMES[dow]}曜の時間「${slot.time||'(未入力)'}」が正しくありません。`;
+      }
+      if(!(slot.unit>=1&&slot.unit<=6)){
+        return `${DAY_NAMES[dow]}曜 ${slot.time} の単位数は1〜6単位で設定してください。`;
+      }
+      if(timeMins(slot.time)+slot.unit*20>24*60){
+        return `${DAY_NAMES[dow]}曜 ${slot.time} は${slot.unit}単位だと日をまたいでしまいます。`;
+      }
+      const next=slots[i+1];
+      if(next&&timeMins(slot.time)+slot.unit*20>timeMins(next.time)){
+        return `${DAY_NAMES[dow]}曜 ${slot.time}（${slot.unit}単位）と ${next.time} の枠が重なっています。`;
+      }
+    }
+  }
+  if(!total)return '枠が1つも設定されていません。曜日ごとに「＋ 時間を追加」から時間を設定してください。臨時枠をやめる場合は「この臨時枠を削除する」を使ってください。';
+  return null;
+}
+// 新しい臨時枠に合わない既存予約を探す（既存予約は削除・変更しない）
+async function findTemporarySlotConflicts(therapist,month,mode,days){
+  const [y,m]=month.split('-').map(Number);
+  const from=`${month}-01`;
+  const next=new Date(y,m,1);
+  const to=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-01`;
+  const {data,error}=await sb.from('bookings')
+    .select('booking_date,time_slot,unit,status,patient_id')
+    .eq('therapist',therapist)
+    .gte('booking_date',from).lt('booking_date',to);
+  if(error){console.warn('臨時枠の既存予約確認に失敗しました',error);return [];}
+  return (data||[]).filter(b=>{
+    if(!['reserved','reference','noshow','done'].includes(b.status))return false;
+    const ds=b.booking_date;
+    const time=normalizeTime(b.time_slot);
+    const unit=Number(b.unit)||2;
+    // 臨時営業日の枠に入っている予約はそのまま使える
+    if(isSpecialBusinessRangeCovers(ds,therapist,time,unit))return false;
+    const dow=parseLocalDate(ds).getDay();
+    const tempFit=(days[dow]||[]).some(x=>x.time===time&&unit<=x.unit);
+    if(tempFit)return false;
+    // 追加方式では通常枠に合う予約もそのまま使える
+    if(mode==='add'&&slotDefsForDay(dow,therapist).includes(time))return false;
+    return true;
+  }).sort((a,b)=>a.booking_date===b.booking_date?timeMins(a.time_slot)-timeMins(b.time_slot):a.booking_date.localeCompare(b.booking_date));
+}
+async function saveTemporarySlotRule(){
+  const th=document.getElementById('temp-slot-th')?.value||'';
+  const month=document.getElementById('temp-slot-month')?.value||'';
+  const err=document.getElementById('temp-slot-err');
+  const warn=document.getElementById('temp-slot-warn');
+  const saved=document.getElementById('temp-slot-saved');
+  const showErr=msg=>{if(err){err.textContent=msg;err.style.display='block';}showToast(msg,'#FF9500');};
+  if(err)err.style.display='none';
+  if(warn)warn.style.display='none';
+  if(saved)saved.style.display='none';
+  if(!th){showErr('担当を選択してください');return;}
+  if(!/^\d{4}-\d{2}$/.test(month)){showErr('臨時月を選択してください');return;}
+  const days={1:[],2:[],3:[],4:[],5:[],6:[]};
+  for(let dow=1;dow<=6;dow++){
+    days[dow]=(tempSlotEditor.days[dow]||[])
+      .map(x=>({time:normalizeTime(x.time),unit:Math.min(6,Math.max(1,parseInt(x.unit)||2))}))
+      .sort((a,b)=>timeMins(a.time)-timeMins(b.time));
+  }
+  const validationError=validateTemporarySlotDays(days);
+  if(validationError){showErr(validationError);return;}
+
+  // 既存予約の確認（合わない予約があっても、確認のうえ保存できる。既存予約は消えない）
+  const conflicts=await findTemporarySlotConflicts(th,month,tempSlotEditor.mode,days);
+  if(conflicts.length){
+    const lines=conflicts.slice(0,10).map(b=>{
+      const d=parseLocalDate(b.booking_date);
+      const name=patients[b.patient_id]?.name||'';
+      return `${d.getMonth()+1}/${d.getDate()}（${DAY_NAMES[d.getDay()]}）${normalizeTime(b.time_slot)} ${Number(b.unit)||2}単位${name?' '+name+'さん':''}`;
+    });
+    const more=conflicts.length>10?`\nほか${conflicts.length-10}件`:'';
+    if(warn){
+      warn.textContent=`⚠️ 新しい臨時枠に合わない既存予約が${conflicts.length}件あります（既存予約は削除されません）：${lines.join('／')}${more?' '+more.trim():''}`;
+      warn.style.display='block';
+    }
+    if(!confirm(`新しい臨時枠に合わない既存予約が${conflicts.length}件あります。\n${lines.join('\n')}${more}\n\n既存予約は削除されません。このまま保存しますか？`))return;
+  }
+
+  const existing=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
+  const rule={id:existing?existing.id:`temp_${th}_${month}`,therapist:th,month,mode:tempSlotEditor.mode,days};
+  temporarySlotRules=temporarySlotRules.filter(r=>!(r.therapist===th&&r.month===month));
+  temporarySlotRules.push(rule);
+  await dbSaveSetting('temporary_slot_rules',JSON.stringify(temporarySlotRules));
+  await dbLog('admin','save_temporary_slot_rule',`${getStaffName(th)} ${month} 臨時リハビリ時間枠（${rule.mode==='add'?'追加':'置き換え'}）を保存`);
+  updateLastUpdated();
+  loadTemporarySlotEditor();
+  renderTemporarySlotRuleList();
+  if(saved){saved.style.display='block';setTimeout(()=>saved.style.display='none',3000);}
+  showToast('臨時リハビリ時間枠を保存しました','#34C759');
+  renderTodaySchedule();
+  if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
+}
+async function deleteTemporarySlotRule(){
+  const th=document.getElementById('temp-slot-th')?.value||'';
+  const month=document.getElementById('temp-slot-month')?.value||'';
+  const rule=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
+  if(!rule){showToast('この担当・月の臨時枠はありません');return;}
+  if(!confirm(`${getStaffName(th)} ${month} の臨時リハビリ時間枠を削除して、通常枠に戻しますか？\n既存の予約は削除されません。`))return;
+  temporarySlotRules=temporarySlotRules.filter(r=>r!==rule);
+  await dbSaveSetting('temporary_slot_rules',JSON.stringify(temporarySlotRules));
+  await dbLog('admin','delete_temporary_slot_rule',`${getStaffName(th)} ${month} 臨時リハビリ時間枠を削除`);
+  updateLastUpdated();
+  loadTemporarySlotEditor();
+  renderTemporarySlotRuleList();
+  showToast('臨時枠を削除し、通常枠に戻しました');
+  renderTodaySchedule();
+  if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
+}
+function editTemporarySlotRule(therapist,month){
+  const thEl=document.getElementById('temp-slot-th');
+  const monthEl=document.getElementById('temp-slot-month');
+  if(thEl)thEl.value=therapist;
+  if(monthEl)monthEl.value=month;
+  loadTemporarySlotEditor();
+  document.getElementById('temp-slot-days')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderTemporarySlotRuleList(){
+  const el=document.getElementById('temp-slot-rule-list');
+  if(!el)return;
+  if(!temporarySlotRules.length){
+    el.innerHTML='<div class="empty">設定済みの臨時枠はありません</div>';
+    return;
+  }
+  const rules=[...temporarySlotRules].sort((a,b)=>a.month===b.month?getStaffName(a.therapist).localeCompare(getStaffName(b.therapist),'ja'):a.month.localeCompare(b.month));
+  el.innerHTML=rules.map(rule=>{
+    const [y,m]=rule.month.split('-').map(Number);
+    const summary=[];
+    for(let dow=1;dow<=6;dow++){
+      const slots=rule.days[dow]||[];
+      if(slots.length)summary.push(`${DAY_NAMES[dow]}曜 ${slots.map(x=>`${x.time}（${x.unit}単位）`).join('・')}`);
+    }
+    return `<div class="card">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <span style="font-size:14px;font-weight:700">${escapeHtml(getStaffName(rule.therapist))}　${y}年${m}月</span>
+        <span class="badge ${rule.mode==='add'?'badge-blue':'badge-orange'}">${rule.mode==='add'?'通常枠に追加':'その月だけ置き換え'}</span>
+        <div style="flex:1"></div>
+        <button class="btn btn-sm" onclick="editTemporarySlotRule('${escapeJs(rule.therapist)}','${escapeJs(rule.month)}')">編集</button>
+      </div>
+      <div style="font-size:12px;color:#636366;line-height:1.7">${escapeHtml(summary.join('／')||'枠なし')}</div>
+    </div>`;
+  }).join('');
+}
+
 // ---- HOLIDAYS ----
 // JST安全な日付パース（"YYYY-MM-DD"文字列をローカル時刻として解釈）
 function parseLocalDate(ds){
@@ -5680,7 +6089,12 @@ async function applyBasicBookingMonth(){
       // 枠設定に存在しない日、休診日、担当者休暇は対象外。
       // 臨時営業日がある日は isTherapistOff が false になるため、基本表の通常の枠が休診日に入り込まないよう、
       // 実際にその枠が予約できるか（isBookableStart）も確認する。
-      if(!slotDefsForDay(d.getDay(),pat.therapist).includes(pat.time) || isTherapistOff(ds,pat.therapist) || !isBookableStart(ds,pat.therapist,pat.time,2)){
+      // 臨時リハビリ時間枠の置き換え方式の月・担当では、臨時枠に存在し2単位取れる曜日・時間だけに反映する。
+      const tempRule=tempRuleFor(ds,pat.therapist);
+      const inFrame=(tempRule&&tempRule.mode==='replace')
+        ? tempSlotsForDate(ds,pat.therapist).some(x=>x.time===pat.time&&x.unit>=2)
+        : slotDefsForDay(d.getDay(),pat.therapist).includes(pat.time);
+      if(!inFrame || isTherapistOff(ds,pat.therapist) || !isBookableStart(ds,pat.therapist,pat.time,2)){
         closed++;continue;
       }
       ensureBookingShape(ds);
@@ -6082,6 +6496,7 @@ function refreshStaffDependentUI(){
   renderTodaySchedule();
   renderLeaveFilterButtons();
   populateStaffSelect('slot-th');
+  populateStaffSelect('temp-slot-th');
   populateStaffSelect('lv-th');
   if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
   if(document.getElementById('atab-patients')?.style.display!=='none')renderPatientList();
@@ -6199,7 +6614,7 @@ function actualsSum(rows,fn){return rows.reduce((s,b)=>s+(fn(b)?Number(b.unit||2
 function actualsUnique(rows,fn){return new Set(rows.filter(fn).map(b=>b.patient_id).filter(Boolean)).size;}
 function actualsBusinessDays(ym){return monthDays(ym).filter(ds=>!isDayOff(ds)).length;}
 function actualsPtDays(ym,th){return monthDays(ym).filter(ds=>!isTherapistOff(ds,th)).length;}
-function actualsCapacity(ym,th){let n=0;monthDays(ym).forEach(ds=>{if(isTherapistOff(ds,th))return;timesForDate(ds,th).forEach(t=>{if(isSlotAvailable(ds,t,th))n+=2;});});return n;}
+function actualsCapacity(ym,th){let n=0;monthDays(ym).forEach(ds=>{if(isTherapistOff(ds,th))return;timesForDate(ds,th).forEach(t=>{if(isSlotAvailable(ds,t,th))n+=slotCapacityUnit(ds,th,t);});});return n;}
 // 予約空き数：実際に設定されている「空き枠」を1枠=2単位として集計。
 // 予約なし／キャンセル／振替済みは空き、予約・実施済み・来なかったは埋まりとして扱う。
 function actualsOpenUnits(ym,th,rows){
@@ -6214,7 +6629,7 @@ function actualsOpenUnits(ym,th,rows){
     timesForDate(ds,th).forEach(t=>{
       if(!isSlotAvailable(ds,t,th))return;
       const st=bySlot[`${ds}|${normalizeTime(t)}`];
-      if(st!=='reserved'&&st!=='done'&&st!=='noshow')n+=2;
+      if(st!=='reserved'&&st!=='done'&&st!=='noshow')n+=slotCapacityUnit(ds,th,t);
     });
   });
   return n;
