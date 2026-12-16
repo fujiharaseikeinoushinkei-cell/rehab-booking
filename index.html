@@ -3114,8 +3114,18 @@ async function renderWeekTable(){
           if(hasTop||hasBottom){
             const topCell=hasTop&&topIsStart?unitLine(pid,status,time,false):(hasBottom&&bUnit===1&&bottomIsStart?addLine(time):'');
             const bottomCell=hasBottom&&bottomIsStart?unitLine(bPid,bStatus,bottomTime,true):(hasTop&&topIsStart&&unit===1?addLine(bottomTime):'');
-            const coveredOnly=(coverTop&&!topIsStart)||(coverBottom&&!bottomIsStart);
-            html+=`<td style="border:1px solid #D1D1D6;background:#fff;padding:3px;text-align:center;min-width:${CELL_W}">${topCell}${bottomCell}</td>`;
+            // 枠の開始時刻とずれた予約（例：14:00開始3単位が14:10・14:50の枠にかかる）は、
+            // 白紙にせず、予約者と開始時刻を表示してタップで開けるようにする
+            let coveredCell='';
+            if(!topCell&&!bottomCell){
+              const cov=coverTop||coverBottom;
+              const covPid=cov?.booking?.patient_id;
+              if(cov&&covPid&&patients[covPid]){
+                const covUnit=Number(cov.booking.unit)||2;
+                coveredCell=`<div onclick="event.stopPropagation();weekTableStatusModal('${ds}','${th}','${cov.start}')" style="cursor:pointer;background:#FFF7ED;border-radius:4px;padding:2px" title="${cov.start}開始の予約がこの枠にかかっています"><div style="font-size:10px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;color:#9A3412">${patients[covPid].name}</div><div style="font-size:8px;color:#B45309">${cov.start}〜${covUnit*20}分</div></div>`;
+              }
+            }
+            html+=`<td style="border:1px solid #D1D1D6;background:#fff;padding:3px;text-align:center;min-width:${CELL_W}">${topCell}${bottomCell}${coveredCell}</td>`;
           }else{
             const openStart=isOpenStartFromCurrentCache(ds,th,time);
             // 管理者用：臨時営業日の範囲内で、20分だけなら予約できる位置（40分は入らない）
