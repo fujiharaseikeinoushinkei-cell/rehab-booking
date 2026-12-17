@@ -4847,32 +4847,39 @@ function statusChip(s){
 
 // ---- SCHEDULE ----
 // ---- SLOT DEFS ----
+let slotListDow=1; // 現在の枠一覧で表示中の曜日（月=1〜土=6）
+function setSlotListDow(dow){
+  slotListDow=dow;
+  renderSlotDefs();
+}
 function renderSlotDefs(){
   const el=document.getElementById('slot-list');
-  if(!slotDefs.length){el.innerHTML='<div class="empty">枠が登録されていません</div>';return;}
-  const groups={};
-  slotDefs.filter(s=>s.is_active).forEach(s=>{
-    const key=`${DAY_NAMES[s.day_of_week]}曜`;
-    if(!groups[key])groups[key]=[];
-    groups[key].push(s);
+  if(!el)return;
+  const active=slotDefs.filter(s=>s.is_active);
+  if(!active.length){el.innerHTML='<div class="empty">枠が登録されていません</div>';return;}
+  // 曜日ボタン（件数付き）。押した曜日の一覧だけを表示してコンパクトにする
+  let html='<div style="display:flex;gap:6px;margin-bottom:10px">';
+  for(let dow=1;dow<=6;dow++){
+    const count=active.filter(s=>s.day_of_week===dow).length;
+    const on=dow===slotListDow;
+    html+=`<button type="button" class="btn btn-sm" style="flex:1;padding:8px 0;${on?'background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700':'background:#fff;color:#636366'}" onclick="setSlotListDow(${dow})">${DAY_NAMES[dow]}<span style="font-size:10px;opacity:.75"> ${count}</span></button>`;
+  }
+  html+='</div>';
+  const slots=active.filter(s=>s.day_of_week===slotListDow)
+    .sort((a,b)=>timeMins(a.time_slot)-timeMins(b.time_slot)||getStaffName(a.therapist).localeCompare(getStaffName(b.therapist),'ja'));
+  html+=`<div class="card"><div style="font-size:13px;font-weight:600;margin-bottom:8px">${DAY_NAMES[slotListDow]}曜の枠（${slots.length}件）</div>`;
+  if(!slots.length){
+    html+='<div style="font-size:13px;color:#8E8E93;padding:4px 0 8px">この曜日の枠はありません</div>';
+  }
+  slots.forEach(s=>{
+    html+=`<div class="sched-row">
+      <span class="sched-time">${normalizeTime(s.time_slot)}</span>
+      <span class="chip" style="${staffChipStyle(s.therapist)}">${getStaffName(s.therapist)}</span>
+      <div style="flex:1"></div>
+      <button class="btn btn-sm btn-danger" onclick="deleteSlotDef(${s.id})">削除</button>
+    </div>`;
   });
-  let html='';
-  Object.entries(groups).forEach(([day,slots])=>{
-    html+=`<div class="card"><div style="font-size:13px;font-weight:600;margin-bottom:8px">${day}</div>`;
-    slots.sort((a,b)=>{
-      const [ah,am]=a.time_slot.split(':').map(Number);
-      const [bh,bm]=b.time_slot.split(':').map(Number);
-      return (ah*60+am)-(bh*60+bm);
-    }).forEach(s=>{
-      html+=`<div class="sched-row">
-        <span class="sched-time">${s.time_slot}</span>
-        <span class="chip" style="${staffChipStyle(s.therapist)}">${getStaffName(s.therapist)}</span>
-        <div style="flex:1"></div>
-        <button class="btn btn-sm btn-danger" onclick="deleteSlotDef(${s.id})">削除</button>
-      </div>`;
-    });
-    html+='</div>';
-  });
+  html+='</div>';
   el.innerHTML=html;
 }
 async function addSlotDef(){
@@ -4917,6 +4924,7 @@ async function addSlotDef(){
   }
   slotDefs=slotDefs.filter(s=>s.id!==data.id);
   slotDefs.push(data);
+  slotListDow=dow;
   renderSlotDefs();updateLastUpdated();
   showToast('枠を追加しました','#34C759');
   await dbLog('admin','add_slot',`${DAY_NAMES[dow]}曜 ${fmtTime} ${th}`);
