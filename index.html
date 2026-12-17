@@ -1469,6 +1469,11 @@ function tempSlotMaxUnit(ds,therapist,time){
   const slot=tempSlotAt(ds,therapist,time);
   return slot?slot.unit:null;
 }
+// 患者さんがその枠を予約するときの単位数。臨時枠は設定した単位数そのまま（3単位なら60分予約）、通常枠は2単位（40分）
+function patientUnitFor(ds,therapist,time){
+  const tempMax=tempSlotMaxUnit(ds,therapist,time);
+  return tempMax!==null?tempMax:2;
+}
 // 実績表の枠数集計用：その枠の単位数（通常枠・臨時営業日は2単位、臨時枠は設定単位数）
 function slotCapacityUnit(ds,therapist,time){
   const slot=tempSlotAt(ds,therapist,time);
@@ -1960,7 +1965,7 @@ function getPatientUpcoming(pid){
         const normT=normalizeTime(time);
         const st=bookingStatuses[date]?.[th]?.[time]||'reserved';
         if(bpid===pid&&st!=='cancelled'&&st!=='reference')
-          list.push({date,time:normT,therapist:th,status:st});
+          list.push({date,time:normT,therapist:th,status:st,unit:Number(bookingUnits[date]?.[th]?.[time])||2});
       });
     });
   });
@@ -1984,9 +1989,10 @@ async function dbBookSlot(date,therapist,time,pid,unit=2,reference=false,admin=f
 
   // 休診日・休診の時間帯・臨時営業日の時間外の枠は、どの予約経路でも保存させない。
   // （空き枠の表示と同じ判定 isBookableStart を、保存処理側でも必ず再チェックする）
-  // 患者の予約（管理者以外）は、必ず2単位（40分）。20分・60分・80分などの予約は管理者だけが登録できる。
-  if(!admin&&(Number(unit)||2)!==2){
-    return{ok:false,reason:'この予約は40分（2単位）のみ受け付けています。'};
+  // 患者の予約（管理者以外）は、通常枠は2単位（40分）、臨時枠はその枠の単位数（例：3単位なら60分）。
+  if(!admin&&(Number(unit)||2)!==patientUnitFor(date,therapist,normTime)){
+    const pu=patientUnitFor(date,therapist,normTime);
+    return{ok:false,reason:`この予約は${pu*20}分（${pu}単位）のみ受け付けています。`};
   }
   const slotOk=(admin&&isSpecialGridStart(date,therapist,normTime,Number(unit)||2))||isBookableStart(date,therapist,normTime,Number(unit)||2);
   if(!slotOk){
@@ -3764,8 +3770,12 @@ async function refreshBookingsForDateRange(fromDate,toDate){
 // 40分予約（2単位）は開始時刻＋20分の両方が空いている必要がある。
 function isOpenStartFromCurrentCache(ds,therapist,time){
   const nt=normalizeTime(time);
-  if(!isBookableStart(ds,therapist,nt,2))return false;
-  return !weekTableBookingAt(ds,therapist,nt) && !weekTableBookingAt(ds,therapist,addMinutesToTime(nt,20));
+  const unit=patientUnitFor(ds,therapist,nt);
+  if(!isBookableStart(ds,therapist,nt,unit))return false;
+  for(let i=0;i<unit;i++){
+    if(weekTableBookingAt(ds,therapist,addMinutesToTime(nt,i*20)))return false;
+  }
+  return true;
 }
 
 async function renderPublicSlots(){
@@ -3909,10 +3919,11 @@ async function renderPublicWeekTable(){
 }
 
 function pubBookModal(dayLabel,dateStr2,time,fullDate){
+  const unit=patientUnitFor(fullDate,pubTherapist,time);
   openModal(`<div class="modal-handle"></div>
     <div class="modal-title">📅 予約する</div>
     <p style="font-size:15px;font-weight:500;margin-bottom:4px">${dateStr2} ${dayLabel} ${time}</p>
-    <p style="font-size:13px;color:#8E8E93;margin-bottom:14px">担当：${getStaffName(pubTherapist)} ／ 40分 ／ 2単位</p>
+    <p style="font-size:13px;color:#8E8E93;margin-bottom:14px">担当：${getStaffName(pubTherapist)} ／ ${unit*20}分 ／ ${unit}単位</p>
     <div class="notice" style="margin-bottom:14px">⚠️ 診察日と同日の予約はできません</div>
     <div class="input-group"><label>患者IDを入力</label>
       <input type="text" id="pub-pid" placeholder="例：yt235485" autocomplete="off" autocapitalize="none" style="letter-spacing:1px">
@@ -3933,7 +3944,7 @@ async function pubDoBook(fullDate,time,dateStr2,dayLabel){
   if(!patients[pid]){err.textContent='患者IDが見つかりません';err.style.display='block';return;}
   btn.disabled=true;btn.textContent='処理中...';
   const normTime=normalizeTime(time);
-  const r=await dbBookSlot(fullDate,pubTherapist,normTime,pid);
+  const r=await dbBookSlot(fullDate,pubTherapist,normTime,pid,patientUnitFor(fullDate,pubTherapist,normTime));
   btn.disabled=false;btn.textContent='予約する';
   if(!r.ok){err.textContent=r.reason;err.style.display='block';
     await reloadBookings();renderPublicSlots();return;}
@@ -4038,7 +4049,7 @@ function renderMyBook(){
           <div>
             <span style="font-weight:700;font-size:16px">${m}月${day}日（${wd}）</span>${label}
             <div style="font-size:14px;color:#007AFF;font-weight:600;margin-top:2px">${u.time}</div>
-            <div style="font-size:12px;color:#8E8E93;margin-top:2px">${getStaffName(u.therapist)} ／ 40分 ／ 2単位</div>
+            <div style="font-size:12px;color:#8E8E93;margin-top:2px">${getStaffName(u.therapist)} ／ ${(u.unit||2)*20}分 ／ ${u.unit||2}単位</div>
           </div>
           <button class="btn btn-danger btn-sm" onclick="showCancelModal('${u.date}','${u.time}','${u.therapist}')">キャンセル</button>
         </div>
@@ -4284,7 +4295,7 @@ function renderBanner(){
     el.innerHTML=`<div class="next-banner">
       <div class="next-banner-label">次回の予約</div>
       <div class="next-banner-date">${m}月${day}日（${wd}） ${n.time}</div>
-      <div class="next-banner-sub">${getStaffName(n.therapist)} ／ 40分 ／ 2単位</div>
+      <div class="next-banner-sub">${getStaffName(n.therapist)} ／ ${(n.unit||2)*20}分 ／ ${n.unit||2}単位</div>
     </div>`;
   } else {
     el.innerHTML=`<div style="background:#F5F5F7;padding:12px 14px;border-radius:12px;font-size:13px;color:#8E8E93;text-align:center">現在、予約はありません</div>`;
@@ -4300,7 +4311,7 @@ function renderUpcoming(){
     const d=parseLocalDate(u.date);const m=d.getMonth()+1,day=d.getDate(),wd=DAY_NAMES[d.getDay()];
     html+=`<div class="card" style="display:flex;align-items:center;gap:10px">
       <div style="flex:1"><div style="font-weight:600;font-size:15px">${m}月${day}日（${wd}） ${u.time}</div>
-      <div style="font-size:12px;color:#8E8E93;margin-top:2px">${getStaffName(u.therapist)} ／ 40分 ／ 2単位</div></div>
+      <div style="font-size:12px;color:#8E8E93;margin-top:2px">${getStaffName(u.therapist)} ／ ${(u.unit||2)*20}分 ／ ${u.unit||2}単位</div></div>
       <button class="btn btn-danger btn-sm" onclick="showCancelModal('${u.date}','${u.time}','${u.therapist}')">キャンセル</button>
     </div>`;
   });
@@ -4420,11 +4431,12 @@ function showCancelModal(date,time,therapist){
     </div>`);
 }
 function showReserveModal(dayLabel,dateStr2,time,fullDate,therapist){
+  const unit=patientUnitFor(fullDate,therapist,time);
   openModal(`<div class="modal-handle"></div>
     <div class="modal-title">📅 予約確認</div>
     <p style="font-size:16px;font-weight:600;margin-bottom:4px">${dateStr2} ${dayLabel}</p>
     <p style="font-size:20px;font-weight:700;color:#007AFF;margin-bottom:4px">${time}</p>
-    <p style="font-size:13px;color:#8E8E93;margin-bottom:12px">${getStaffName(therapist)} ／ 40分 ／ 2単位</p>
+    <p style="font-size:13px;color:#8E8E93;margin-bottom:12px">${getStaffName(therapist)} ／ ${unit*20}分 ／ ${unit}単位</p>
     <div class="notice" style="margin-bottom:14px">⚠️ 診察日と同日の予約はできません</div>
     <p id="res-err" style="font-size:13px;color:#FF3B30;margin-bottom:10px;display:none"></p>
     <div style="display:flex;gap:8px">
@@ -4474,7 +4486,7 @@ async function doReserve(fullDate,time,dateStr2,dayLabel,therapist){
   if(isOverDeadline(currentPid)){
     const ym=fullDate.substring(0,7);
     const usedUnits=await countMonthlyBookingUnits(currentPid,ym);
-    if(usedUnits+2>13){
+    if(usedUnits+patientUnitFor(fullDate,therapist,time)>13){
       document.getElementById('res-err').textContent='リハビリ算定期限超過後は月13単位までしか予約できません';
       document.getElementById('res-err').style.display='block';
       return;
@@ -4482,7 +4494,7 @@ async function doReserve(fullDate,time,dateStr2,dayLabel,therapist){
   }
 
   btn.disabled=true;btn.textContent='処理中...';
-  const r=await dbBookSlot(fullDate,therapist,normalizeTime(time),currentPid);
+  const r=await dbBookSlot(fullDate,therapist,normalizeTime(time),currentPid,patientUnitFor(fullDate,therapist,time));
   btn.disabled=false;btn.textContent='予約する';
   if(!r.ok){document.getElementById('res-err').textContent=r.reason;document.getElementById('res-err').style.display='block';return;}
   await dbAddNotification(`${p.name}（${currentPid}）が ${dateStr2} ${dayLabel} ${normalizeTime(time)}（${getStaffName(therapist)}）に予約`,currentPid);
