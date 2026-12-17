@@ -695,22 +695,31 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <div style="font-size:14px;font-weight:600;margin:20px 0 12px">臨時リハビリ時間枠</div>
     <div class="card">
       <div class="notice notice-blue" style="margin-bottom:12px;line-height:1.7">
-        指定した担当・月だけ、通常枠と置き換える（または通常枠に追加する）期間限定の枠です。<br>
-        例：PT深澤だけ2027年2月は臨時枠で予約を受け付け、他のスタッフは通常枠のまま、3月からは自動で通常枠に戻ります。<br>
+        指定した担当だけ、期間限定で時間枠を変える設定です。「月ごと（曜日ごと）」と「日付指定（1日だけ）」が選べ、日付指定が月ごとより優先されます。<br>
+        例：PT深澤だけ2027年2月は臨時枠で予約を受け付け、他のスタッフは通常枠のまま、3月からは自動で通常枠に戻ります。2027年2月1日だけ別の時間にすることもできます。<br>
         実績表の単位数・営業日数も、この臨時枠に合わせて集計します。休診日とPT休暇は臨時枠より優先されます。
+      </div>
+      <div class="input-group"><label>設定方法</label>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn" id="temp-slot-scope-month" style="flex:1" onclick="setTemporarySlotScope('month')">月ごと（曜日ごと）</button>
+          <button type="button" class="btn" id="temp-slot-scope-date" style="flex:1" onclick="setTemporarySlotScope('date')">日付指定（1日だけ）</button>
+        </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="input-group"><label>担当</label>
           <select id="temp-slot-th" onchange="loadTemporarySlotEditor()"></select>
         </div>
-        <div class="input-group"><label>臨時月</label>
+        <div class="input-group" id="temp-slot-month-wrap"><label>臨時月</label>
           <input type="month" id="temp-slot-month" onchange="loadTemporarySlotEditor()">
+        </div>
+        <div class="input-group" id="temp-slot-date-wrap" style="display:none"><label>指定日</label>
+          <input type="date" id="temp-slot-date" onchange="loadTemporarySlotEditor()">
         </div>
       </div>
       <div class="input-group"><label>方式</label>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="btn" id="temp-slot-mode-replace" style="flex:1" onclick="setTemporarySlotMode('replace')">その月だけ置き換える</button>
-          <button type="button" class="btn" id="temp-slot-mode-add" style="flex:1" onclick="setTemporarySlotMode('add')">通常枠に追加する</button>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button type="button" class="btn" id="temp-slot-mode-replace" style="text-align:left" onclick="setTemporarySlotMode('replace')">指定した時間だけ予約表示させる</button>
+          <button type="button" class="btn" id="temp-slot-mode-add" style="text-align:left" onclick="setTemporarySlotMode('add')">指定した時間以外は通常予約枠を使用して表示させる</button>
         </div>
       </div>
       <div id="temp-slot-days"></div>
@@ -1031,7 +1040,7 @@ const PICKUP_FEATURED_PHOTOS=[
 const legacyLinks={homepage:'',instagram:''};  // 以前の「ホームページ」「Instagram」の設定（新しい設定を保存するまでは3つ目・4つ目に引き続き表示）
 let slotDefs=[];
 let temporarySlotRules=[]; // 臨時リハビリ時間枠 [{id,therapist,month:'YYYY-MM',mode:'replace'|'add',days:{1:[{time,unit}],...,6:[...]}}]
-let tempSlotEditor={mode:'replace',days:{1:[],2:[],3:[],4:[],5:[],6:[]}}; // 管理画面の編集中データ
+let tempSlotEditor={scope:'month',mode:'replace',days:{1:[],2:[],3:[],4:[],5:[],6:[]}}; // 管理画面の編集中データ
 let holidays=new Set();
 let holidayData=[];   // 全休診日レコード（period情報含む）
 let leaves={};
@@ -1417,17 +1426,24 @@ function normalizeTemporarySlotRules(parsed){
       });
       days[dow].sort((a,b)=>timeMins(a.time)-timeMins(b.time));
     }
-    // 同じ担当・同じ月は1ルールだけ（後から読んだものを優先）
-    const idx=out.findIndex(y=>y.therapist===r.therapist&&y.month===r.month);
-    const rule={id:String(r.id||`temp_${r.therapist}_${r.month}`),therapist:String(r.therapist),month:String(r.month),mode:r.mode==='add'?'add':'replace',days};
+    // 日付指定ルールは date（YYYY-MM-DD）を持ち、その1日だけに効く。月ごとルールは date なし
+    const date=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||''))?String(r.date):'';
+    const month=date?date.slice(0,7):String(r.month);
+    // 同じ担当・同じ月（日付指定は同じ日）は1ルールだけ（後から読んだものを優先）
+    const idx=out.findIndex(y=>y.therapist===r.therapist&&y.month===month&&(y.date||'')===date);
+    const rule={id:String(r.id||`temp_${r.therapist}_${date||month}`),therapist:String(r.therapist),month,mode:r.mode==='add'?'add':'replace',days};
+    if(date)rule.date=date;
     if(idx>=0)out[idx]=rule;else out.push(rule);
   });
   return out;
 }
 function tempRuleFor(ds,therapist){
   if(!ds||!therapist)return null;
+  // 日付指定（1日だけ）を月ごとより優先する
+  const dateRule=temporarySlotRules.find(r=>r.therapist===therapist&&r.date===ds);
+  if(dateRule)return dateRule;
   const month=String(ds).slice(0,7);
-  return temporarySlotRules.find(r=>r.therapist===therapist&&r.month===month)||null;
+  return temporarySlotRules.find(r=>r.therapist===therapist&&r.month===month&&!r.date)||null;
 }
 function tempSlotsForDate(ds,therapist){
   const rule=tempRuleFor(ds,therapist);
@@ -4926,14 +4942,32 @@ function initTemporarySlotEditor(){
     const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,1);
     monthEl.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
   }
+  const dateEl=document.getElementById('temp-slot-date');
+  if(dateEl&&!dateEl.value){
+    const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+1,1);
+    dateEl.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+  }
   loadTemporarySlotEditor();
   renderTemporarySlotRuleList();
 }
-function loadTemporarySlotEditor(){
+function tempSlotEditorTarget(){
   const th=document.getElementById('temp-slot-th')?.value||staffList[0]?.id||'';
+  const scope=tempSlotEditor.scope==='date'?'date':'month';
   const month=document.getElementById('temp-slot-month')?.value||'';
-  const rule=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
+  const date=document.getElementById('temp-slot-date')?.value||'';
+  const rule=scope==='date'
+    ?temporarySlotRules.find(r=>r.therapist===th&&r.date===date)
+    :temporarySlotRules.find(r=>r.therapist===th&&r.month===month&&!r.date);
+  return {th,scope,month:scope==='date'?date.slice(0,7):month,date:scope==='date'?date:'',rule:rule||null};
+}
+function setTemporarySlotScope(scope){
+  tempSlotEditor.scope=scope==='date'?'date':'month';
+  loadTemporarySlotEditor();
+}
+function loadTemporarySlotEditor(){
+  const {rule}=tempSlotEditorTarget();
   tempSlotEditor={
+    scope:tempSlotEditor.scope==='date'?'date':'month',
     mode:rule?rule.mode:'replace',
     days:{1:[],2:[],3:[],4:[],5:[],6:[]}
   };
@@ -4955,22 +4989,39 @@ function setTemporarySlotMode(mode){
 function renderTemporarySlotEditor(){
   const replaceBtn=document.getElementById('temp-slot-mode-replace');
   const addBtn=document.getElementById('temp-slot-mode-add');
-  const onStyle='flex:1;background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700';
-  const offStyle='flex:1;background:#fff;color:#8E8E93';
+  const onStyle='background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700;text-align:left';
+  const offStyle='background:#fff;color:#8E8E93;text-align:left';
   if(replaceBtn)replaceBtn.style.cssText=tempSlotEditor.mode==='replace'?onStyle:offStyle;
   if(addBtn)addBtn.style.cssText=tempSlotEditor.mode==='add'?onStyle:offStyle;
+  const isDate=tempSlotEditor.scope==='date';
+  const scopeOn='flex:1;background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700';
+  const scopeOff='flex:1;background:#fff;color:#8E8E93';
+  const scopeMonthBtn=document.getElementById('temp-slot-scope-month');
+  const scopeDateBtn=document.getElementById('temp-slot-scope-date');
+  if(scopeMonthBtn)scopeMonthBtn.style.cssText=isDate?scopeOff:scopeOn;
+  if(scopeDateBtn)scopeDateBtn.style.cssText=isDate?scopeOn:scopeOff;
+  const monthWrap=document.getElementById('temp-slot-month-wrap');
+  const dateWrap=document.getElementById('temp-slot-date-wrap');
+  if(monthWrap)monthWrap.style.display=isDate?'none':'';
+  if(dateWrap)dateWrap.style.display=isDate?'':'none';
   const el=document.getElementById('temp-slot-days');
   if(!el)return;
+  const dateVal=document.getElementById('temp-slot-date')?.value||'';
+  const dateDow=isDate&&/^\d{4}-\d{2}-\d{2}$/.test(dateVal)?parseLocalDate(dateVal).getDay():null;
+  const dows=isDate?(dateDow===null?[]:[dateDow]):[1,2,3,4,5,6];
   let html='';
-  for(let dow=1;dow<=6;dow++){
+  if(isDate&&dateDow===null){
+    html='<div style="font-size:13px;color:#8E8E93;padding:10px 0">指定日を選んでください。</div>';
+  }
+  for(const dow of dows){
     const slots=tempSlotEditor.days[dow]||[];
     html+=`<div style="border-top:1px solid #E5E5EA;padding:12px 0 4px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="font-weight:700;font-size:15px">${DAY_NAMES[dow]}曜</span>
+        <span style="font-weight:700;font-size:15px">${isDate?`${Number(dateVal.slice(0,4))}年${Number(dateVal.slice(5,7))}月${Number(dateVal.slice(8,10))}日（${DAY_NAMES[dow]}）の時間枠`:`${DAY_NAMES[dow]}曜`}</span>
         <button type="button" class="btn btn-sm" style="color:#007AFF;border-color:#007AFF;font-weight:700" onclick="addTemporarySlotRow(${dow})">＋ 時間を追加</button>
       </div>`;
     if(!slots.length){
-      html+=`<div style="font-size:13px;color:#8E8E93;padding:2px 0 10px">枠なし（この曜日は予約不可）</div>`;
+      html+=`<div style="font-size:13px;color:#8E8E93;padding:2px 0 10px">${isDate?'枠なし（この日は予約不可）':'枠なし（この曜日は予約不可）'}</div>`;
     }
     slots.forEach((slot,idx)=>{
       const unitOptions=[1,2,3,4,5,6].map(u=>`<option value="${u}" ${u===slot.unit?'selected':''}>${u}単位（${u*20}分）</option>`).join('');
@@ -5033,11 +5084,11 @@ function validateTemporarySlotDays(days){
   return null;
 }
 // 新しい臨時枠に合わない既存予約を探す（既存予約は削除・変更しない）
-async function findTemporarySlotConflicts(therapist,month,mode,days){
+async function findTemporarySlotConflicts(therapist,month,mode,days,onlyDate=''){
   const [y,m]=month.split('-').map(Number);
-  const from=`${month}-01`;
-  const next=new Date(y,m,1);
-  const to=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-01`;
+  const from=onlyDate||`${month}-01`;
+  const next=onlyDate?addDays(parseLocalDate(onlyDate),1):new Date(y,m,1);
+  const to=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-${String(next.getDate()).padStart(2,'0')}`;
   const {data,error}=await sb.from('bookings')
     .select('booking_date,time_slot,unit,status,patient_id')
     .eq('therapist',therapist)
@@ -5059,8 +5110,7 @@ async function findTemporarySlotConflicts(therapist,month,mode,days){
   }).sort((a,b)=>a.booking_date===b.booking_date?timeMins(a.time_slot)-timeMins(b.time_slot):a.booking_date.localeCompare(b.booking_date));
 }
 async function saveTemporarySlotRule(){
-  const th=document.getElementById('temp-slot-th')?.value||'';
-  const month=document.getElementById('temp-slot-month')?.value||'';
+  const {th,scope,month,date}=tempSlotEditorTarget();
   const err=document.getElementById('temp-slot-err');
   const warn=document.getElementById('temp-slot-warn');
   const saved=document.getElementById('temp-slot-saved');
@@ -5069,7 +5119,8 @@ async function saveTemporarySlotRule(){
   if(warn)warn.style.display='none';
   if(saved)saved.style.display='none';
   if(!th){showErr('担当を選択してください');return;}
-  if(!/^\d{4}-\d{2}$/.test(month)){showErr('臨時月を選択してください');return;}
+  if(scope==='date'&&!/^\d{4}-\d{2}-\d{2}$/.test(date)){showErr('指定日を選択してください');return;}
+  if(scope!=='date'&&!/^\d{4}-\d{2}$/.test(month)){showErr('臨時月を選択してください');return;}
   const days={1:[],2:[],3:[],4:[],5:[],6:[]};
   for(let dow=1;dow<=6;dow++){
     days[dow]=(tempSlotEditor.days[dow]||[])
@@ -5080,7 +5131,7 @@ async function saveTemporarySlotRule(){
   if(validationError){showErr(validationError);return;}
 
   // 既存予約の確認（合わない予約があっても、確認のうえ保存できる。既存予約は消えない）
-  const conflicts=await findTemporarySlotConflicts(th,month,tempSlotEditor.mode,days);
+  const conflicts=await findTemporarySlotConflicts(th,month,tempSlotEditor.mode,days,date);
   if(conflicts.length){
     const lines=conflicts.slice(0,10).map(b=>{
       const d=parseLocalDate(b.booking_date);
@@ -5095,12 +5146,15 @@ async function saveTemporarySlotRule(){
     if(!confirm(`新しい臨時枠に合わない既存予約が${conflicts.length}件あります。\n${lines.join('\n')}${more}\n\n既存予約は削除されません。このまま保存しますか？`))return;
   }
 
-  const existing=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
-  const rule={id:existing?existing.id:`temp_${th}_${month}`,therapist:th,month,mode:tempSlotEditor.mode,days};
-  temporarySlotRules=temporarySlotRules.filter(r=>!(r.therapist===th&&r.month===month));
+  const existing=scope==='date'
+    ?temporarySlotRules.find(r=>r.therapist===th&&r.date===date)
+    :temporarySlotRules.find(r=>r.therapist===th&&r.month===month&&!r.date);
+  const rule={id:existing?existing.id:`temp_${th}_${date||month}`,therapist:th,month,mode:tempSlotEditor.mode,days};
+  if(date)rule.date=date;
+  temporarySlotRules=temporarySlotRules.filter(r=>r!==existing);
   temporarySlotRules.push(rule);
   await dbSaveSetting('temporary_slot_rules',JSON.stringify(temporarySlotRules));
-  await dbLog('admin','save_temporary_slot_rule',`${getStaffName(th)} ${month} 臨時リハビリ時間枠（${rule.mode==='add'?'追加':'置き換え'}）を保存`);
+  await dbLog('admin','save_temporary_slot_rule',`${getStaffName(th)} ${date||month} 臨時リハビリ時間枠（${scope==='date'?'日付指定':'月ごと'}・${rule.mode==='add'?'指定時間以外は通常枠':'指定時間だけ'}）を保存`);
   updateLastUpdated();
   loadTemporarySlotEditor();
   renderTemporarySlotRuleList();
@@ -5110,14 +5164,12 @@ async function saveTemporarySlotRule(){
   if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
 }
 async function deleteTemporarySlotRule(){
-  const th=document.getElementById('temp-slot-th')?.value||'';
-  const month=document.getElementById('temp-slot-month')?.value||'';
-  const rule=temporarySlotRules.find(r=>r.therapist===th&&r.month===month);
-  if(!rule){showToast('この担当・月の臨時枠はありません');return;}
-  if(!confirm(`${getStaffName(th)} ${month} の臨時リハビリ時間枠を削除して、通常枠に戻しますか？\n既存の予約は削除されません。`))return;
+  const {th,scope,month,date,rule}=tempSlotEditorTarget();
+  if(!rule){showToast(scope==='date'?'この担当・日の臨時枠はありません':'この担当・月の臨時枠はありません');return;}
+  if(!confirm(`${getStaffName(th)} ${date||month} の臨時リハビリ時間枠を削除して、通常枠に戻しますか？\n既存の予約は削除されません。`))return;
   temporarySlotRules=temporarySlotRules.filter(r=>r!==rule);
   await dbSaveSetting('temporary_slot_rules',JSON.stringify(temporarySlotRules));
-  await dbLog('admin','delete_temporary_slot_rule',`${getStaffName(th)} ${month} 臨時リハビリ時間枠を削除`);
+  await dbLog('admin','delete_temporary_slot_rule',`${getStaffName(th)} ${date||month} 臨時リハビリ時間枠を削除`);
   updateLastUpdated();
   loadTemporarySlotEditor();
   renderTemporarySlotRuleList();
@@ -5125,11 +5177,14 @@ async function deleteTemporarySlotRule(){
   renderTodaySchedule();
   if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
 }
-function editTemporarySlotRule(therapist,month){
+function editTemporarySlotRule(therapist,month,date=''){
   const thEl=document.getElementById('temp-slot-th');
   const monthEl=document.getElementById('temp-slot-month');
+  const dateEl=document.getElementById('temp-slot-date');
   if(thEl)thEl.value=therapist;
   if(monthEl)monthEl.value=month;
+  if(dateEl&&date)dateEl.value=date;
+  tempSlotEditor.scope=date?'date':'month';
   loadTemporarySlotEditor();
   document.getElementById('temp-slot-days')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -5140,20 +5195,25 @@ function renderTemporarySlotRuleList(){
     el.innerHTML='<div class="empty">設定済みの臨時枠はありません</div>';
     return;
   }
-  const rules=[...temporarySlotRules].sort((a,b)=>a.month===b.month?getStaffName(a.therapist).localeCompare(getStaffName(b.therapist),'ja'):a.month.localeCompare(b.month));
+  const rules=[...temporarySlotRules].sort((a,b)=>{
+    const ka=a.date||a.month,kb=b.date||b.month;
+    return ka===kb?getStaffName(a.therapist).localeCompare(getStaffName(b.therapist),'ja'):ka.localeCompare(kb);
+  });
   el.innerHTML=rules.map(rule=>{
     const [y,m]=rule.month.split('-').map(Number);
     const summary=[];
     for(let dow=1;dow<=6;dow++){
       const slots=rule.days[dow]||[];
-      if(slots.length)summary.push(`${DAY_NAMES[dow]}曜 ${slots.map(x=>`${x.time}（${x.unit}単位）`).join('・')}`);
+      if(slots.length)summary.push(`${rule.date?'':DAY_NAMES[dow]+'曜 '}${slots.map(x=>`${x.time}（${x.unit}単位）`).join('・')}`);
     }
+    const when=rule.date?`${y}年${m}月${Number(rule.date.slice(8,10))}日（${DAY_NAMES[parseLocalDate(rule.date).getDay()]}）`:`${y}年${m}月`;
     return `<div class="card">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-        <span style="font-size:14px;font-weight:700">${escapeHtml(getStaffName(rule.therapist))}　${y}年${m}月</span>
-        <span class="badge ${rule.mode==='add'?'badge-blue':'badge-orange'}">${rule.mode==='add'?'通常枠に追加':'その月だけ置き換え'}</span>
+        <span style="font-size:14px;font-weight:700">${escapeHtml(getStaffName(rule.therapist))}　${when}</span>
+        <span class="badge ${rule.date?'badge-blue':'badge-orange'}">${rule.date?'日付指定':'月ごと'}</span>
+        <span class="badge ${rule.mode==='add'?'badge-blue':'badge-orange'}">${rule.mode==='add'?'指定時間以外は通常枠':'指定時間だけ'}</span>
         <div style="flex:1"></div>
-        <button class="btn btn-sm" onclick="editTemporarySlotRule('${escapeJs(rule.therapist)}','${escapeJs(rule.month)}')">編集</button>
+        <button class="btn btn-sm" onclick="editTemporarySlotRule('${escapeJs(rule.therapist)}','${escapeJs(rule.month)}','${escapeJs(rule.date||'')}')">編集</button>
       </div>
       <div style="font-size:12px;color:#636366;line-height:1.7">${escapeHtml(summary.join('／')||'枠なし')}</div>
     </div>`;
