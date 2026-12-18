@@ -145,6 +145,9 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
 .admin-menu-pair{grid-column:span 4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #E5E5EA;}
 .admin-menu-pair .tab2{border-right:1px solid #E5E5EA;}
 @media(max-width:700px){.admin-menu-grid{grid-template-columns:repeat(2,1fr)}.admin-menu-pair{grid-column:span 2}}
+.an-two-col{display:flex;gap:12px;align-items:flex-start}
+.an-two-col>.card{flex:1;min-width:0}
+@media(max-width:900px){.an-two-col{flex-direction:column}.an-two-col>.card{width:100%}}
 /* ===== 実績表 ===== */
 .actuals-screen{background:#F5F5F7}
 .actuals-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:#fff;border-bottom:1px solid #E5E5EA}
@@ -803,11 +806,18 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
       <div id="an-controls"></div>
       <div id="an-table"></div>
     </div>
-    <div class="card" style="padding:12px;margin-bottom:12px">
-      <div style="font-size:14px;font-weight:700;margin-bottom:8px">キャンセル履歴</div>
-      <div id="an-cancel-search"></div>
-      <div id="an-cancel-summary"></div>
-      <div id="an-cancel-list"></div>
+    <div class="an-two-col" style="margin-bottom:12px">
+      <div class="card" style="padding:12px">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px">単位取得分析</div>
+        <div id="an-unit-controls"></div>
+        <div id="an-unit-table"></div>
+      </div>
+      <div class="card" style="padding:12px">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px">キャンセル履歴</div>
+        <div id="an-cancel-search"></div>
+        <div id="an-cancel-summary"></div>
+        <div id="an-cancel-list"></div>
+      </div>
     </div>
     <div class="card" style="padding:12px">
       <div onclick="anToggleLog()" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:14px;font-weight:700">
@@ -5318,6 +5328,12 @@ let anNoshowRows=[];          // 当日キャンセル（不在）の予約（�
 let anCancelPid='';
 let anCancelShow=50;
 let anLogOpen=false;
+let anUnitMonth='';           // 'YYYY-MM'（空なら今月）
+let anUnitWeek=0;             // 0=全体 / 1〜5週目（診療カレンダーと同じ週の数え方）
+let anUnitDow=-1;             // -1=指定なし / 0=日〜6=土
+let anUnitTimes=new Set();    // 選択した通常枠の開始時刻（空=時間指定なし）
+let anUnitRows=null;          // 選択月の実施済予約
+let anUnitRowsMonth='';
 const AN_DAYS_PER_MONTH=30.4375;
 
 function anPatientIds(){return Object.keys(patients).filter(id=>!isArchivedPatient(id)&&!isTentativePatient(id));}
@@ -5371,7 +5387,7 @@ async function renderAnalysis(reload){
       return;
     }
   }
-  anRenderModes();anRenderControls();anRenderTable();anRenderCancelSearch();anRenderCancel();
+  anRenderModes();anRenderControls();anRenderTable();anRenderUnitControls();anRenderUnit();anRenderCancelSearch();anRenderCancel();
   if(anLogOpen)renderLogs();
 }
 function anRenderModes(){
@@ -5446,6 +5462,105 @@ function anRenderTable(){
         <td ${td}>${st.avg==null?'—':st.avg.toFixed(1)+'回/月'}</td>
         <td ${td}>${st.days==null?'—':st.days+'日'}</td></tr>`;}).join('')}</tbody></table></div>
     <div style="font-size:10px;color:#8E8E93;margin-top:6px;line-height:1.5">利用回数＝「実施済」の回数。平均利用回数＝利用回数 ÷ （リハビリ開始日からの日数 ÷ 30.4375）。1か月に満たない場合は1か月として計算。利用期間は開始日を1日目として数えます。リハビリ開始日が未登録の患者は「—」です。</div>`;
+}
+
+
+// ---- 単位取得分析 ----
+// 条件（月・週・曜日・時間）で絞り、担当別に取得単位数／MAX・取得率・空き枠率・平均取得単位数を出す。
+// MAXは実際に設定されている枠の単位数合計（終日=20単位、半日=10単位が目安。休診日・PT休暇は除き、
+// 臨時枠はその単位数で数える）。取得単位数＝「実施済」の単位数合計。
+function anUnitMonthOptions(){
+  const opts=[];
+  for(let i=2;i>=-23;i--){
+    const d=new Date(TODAY.getFullYear(),TODAY.getMonth()+i,1);
+    opts.push({ym:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,label:`${d.getFullYear()}年${d.getMonth()+1}月`});
+  }
+  return opts;
+}
+function anUnitNormalTimes(){
+  return [...new Set(slotDefs.filter(x=>x.is_active).map(x=>normalizeTime(x.time_slot)))]
+    .sort((a,b)=>timeMins(a)-timeMins(b));
+}
+function anRenderUnitControls(){
+  const el=document.getElementById('an-unit-controls');
+  if(!el)return;
+  if(!anUnitMonth)anUnitMonth=`${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,'0')}`;
+  const selStyle='font-size:13px;padding:6px 8px;border:1px solid #D1D1D6;border-radius:8px;background:#fff';
+  const lab='font-size:12px;font-weight:600;color:#5B6B7C;min-width:52px';
+  const times=anUnitNormalTimes();
+  el.innerHTML=`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="${lab}">① 月</span>
+      <select style="${selStyle}" onchange="anUnitMonth=this.value;anRenderUnit()">${anUnitMonthOptions().map(o=>`<option value="${o.ym}" ${o.ym===anUnitMonth?'selected':''}>${o.label}</option>`).join('')}</select></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="${lab}">② 週</span>
+      <select style="${selStyle}" onchange="anUnitWeek=Number(this.value);anRenderUnit()">${[0,1,2,3,4,5].map(w=>`<option value="${w}" ${w===anUnitWeek?'selected':''}>${w===0?'全体':w+'週目'}</option>`).join('')}</select></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="${lab}">③ 曜日</span>
+      <select style="${selStyle}" onchange="anUnitDow=Number(this.value);anRenderUnit()"><option value="-1" ${anUnitDow===-1?'selected':''}>指定なし</option>${DAY_NAMES.map((d,i)=>`<option value="${i}" ${i===anUnitDow?'selected':''}>${d}曜</option>`).join('')}</select></div>
+    <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px"><span style="${lab};padding-top:4px">④ 時間</span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${times.map(t=>`<button class="btn btn-sm" onclick="anUnitToggleTime('${t}')" style="padding:3px 8px;font-size:12px;${anUnitTimes.has(t)?'background:#007AFF;color:#fff;border-color:#007AFF':'background:#fff;color:#000;border:1px solid #C7C7CC;box-shadow:none'}">${t}</button>`).join('')}</div>
+        <div style="font-size:10px;color:#8E8E93;margin-top:4px">${anUnitTimes.size?`選択中 ${anUnitTimes.size}枠（もう一度押すと外れます）`:'時間指定なし（通常枠の開始時刻を押すと、その時間だけに絞ります）'}</div>
+      </div></div>`;
+}
+function anUnitToggleTime(t){
+  if(anUnitTimes.has(t))anUnitTimes.delete(t);else anUnitTimes.add(t);
+  anRenderUnitControls();anRenderUnit();
+}
+function anUnitMatchDate(ds){
+  const d=parseLocalDate(ds);
+  if(anUnitWeek&&getWeekNumberOfMonth(d)!==anUnitWeek)return false;
+  if(anUnitDow>=0&&d.getDay()!==anUnitDow)return false;
+  return true;
+}
+async function anRenderUnit(){
+  const el=document.getElementById('an-unit-table');
+  if(!el)return;
+  if(!anUnitMonth)anUnitMonth=`${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,'0')}`;
+  if(anUnitRowsMonth!==anUnitMonth){
+    el.innerHTML='<div class="empty" style="padding:16px">読み込み中...</div>';
+    try{
+      const days=monthDays(anUnitMonth);
+      const rows=await fetchBookingsPaged(days[0],days[days.length-1]);
+      anUnitRows=rows.filter(b=>b.status==='done');
+      anUnitRowsMonth=anUnitMonth;
+    }catch(e){
+      console.error('単位取得分析の取得に失敗しました',e);
+      el.innerHTML='<div class="empty" style="padding:16px;color:#FF3B30">データの取得に失敗しました。再読み込みしてください。</div>';
+      return;
+    }
+  }
+  const dates=monthDays(anUnitMonth).filter(anUnitMatchDate);
+  const th='style="background:#F2F2F7;padding:6px 8px;font-size:11px;font-weight:600;white-space:nowrap;border-bottom:1px solid #E5E5EA;text-align:left"';
+  const td='style="padding:7px 8px;font-size:13px;border-bottom:1px solid #F2F2F7;white-space:nowrap"';
+  const body=staffList.map(st=>{
+    let max=0;
+    dates.forEach(ds=>{
+      if(isTherapistOff(ds,st.id))return;
+      timesForDate(ds,st.id).forEach(t=>{
+        if(anUnitTimes.size&&!anUnitTimes.has(normalizeTime(t)))return;
+        if(isSlotAvailable(ds,t,st.id))max+=slotCapacityUnit(ds,st.id,t);
+      });
+    });
+    const got=(anUnitRows||[]).reduce((sum,b)=>{
+      if(b.therapist!==st.id||!anUnitMatchDate(b.booking_date))return sum;
+      const t=normalizeTime(b.time_slot);
+      if(anUnitTimes.size&&!anUnitTimes.has(t))return sum;
+      if(!isWithinBusinessHours(b.booking_date,st.id,t))return sum;
+      return sum+(Number(b.unit)||2);
+    },0);
+    const workDays=dates.reduce((sum,ds)=>sum+actualsPtBusinessDay(ds,st.id),0);
+    const rate=max?got/max*100:null;
+    const openRate=rate==null?null:Math.max(0,100-rate);
+    const avg=workDays?got/workDays:null;
+    return `<tr><td ${td}><span style="font-weight:700">${anEsc(st.name)}</span></td>
+      <td ${td}>${got} / ${max}単位</td>
+      <td ${td}><span style="font-weight:700;font-size:15px">${rate==null?'—':rate.toFixed(1)+'%'}</span></td>
+      <td ${td}>${openRate==null?'—':openRate.toFixed(1)+'%'}</td>
+      <td ${td}>${avg==null?'—':avg.toFixed(1)+'単位'}<div style="font-size:10px;color:#8E8E93">出勤 ${Number.isInteger(workDays)?workDays:workDays.toFixed(1)}日</div></td></tr>`;
+  }).join('');
+  el.innerHTML=`<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%">
+    <thead><tr><th ${th}>担当</th><th ${th}>取得単位数</th><th ${th}>単位取得率</th><th ${th}>空き枠率</th><th ${th}>平均取得単位数</th></tr></thead>
+    <tbody>${body}</tbody></table></div>
+    <div style="font-size:10px;color:#8E8E93;margin-top:6px;line-height:1.6">取得単位数＝「実施済」の単位数合計。MAXは条件に合う日に実際に設定されている枠の単位数合計です（終日は20単位、半日は10単位が目安。第2・4・5木曜と土曜の半日、休診日、PT休暇、臨時枠の単位数も反映します）。週は診療カレンダーと同じ数え方です。平均取得単位数＝実施済単位数 ÷ 出勤日数（半日は0.5日）。</div>`;
 }
 
 // ---- キャンセル履歴 ----
