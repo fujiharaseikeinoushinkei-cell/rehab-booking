@@ -5533,21 +5533,38 @@ async function anRenderUnit(){
   const td='style="padding:7px 8px;font-size:13px;border-bottom:1px solid #F2F2F7;white-space:nowrap"';
   const body=staffList.map(st=>{
     let max=0;
+    const countedSlots=new Set();
     dates.forEach(ds=>{
       if(isTherapistOff(ds,st.id))return;
       timesForDate(ds,st.id).forEach(t=>{
         if(anUnitTimes.size&&!anUnitTimes.has(normalizeTime(t)))return;
-        if(isSlotAvailable(ds,t,st.id))max+=slotCapacityUnit(ds,st.id,t);
+        if(isSlotAvailable(ds,t,st.id)){max+=slotCapacityUnit(ds,st.id,t);countedSlots.add(ds+'|'+normalizeTime(t));}
       });
     });
-    const got=(anUnitRows||[]).reduce((sum,b)=>{
-      if(b.therapist!==st.id||!anUnitMatchDate(b.booking_date))return sum;
+    // 休憩（12:30〜14:00）をまたいで午後に実施済がある日は、設定上は半日でも実際は1日勤務。
+    // その枠はMAXにも加えて、取得単位数にも数える（午後の実施済がある＝終日、午前だけ＝半日）。
+    const doneRows=(anUnitRows||[]).filter(b=>{
+      if(b.therapist!==st.id||!anUnitMatchDate(b.booking_date))return false;
       const t=normalizeTime(b.time_slot);
-      if(anUnitTimes.size&&!anUnitTimes.has(t))return sum;
-      if(!isWithinBusinessHours(b.booking_date,st.id,t))return sum;
-      return sum+(Number(b.unit)||2);
-    },0);
-    const workDays=dates.reduce((sum,ds)=>sum+actualsPtBusinessDay(ds,st.id),0);
+      return !anUnitTimes.size||anUnitTimes.has(t);
+    });
+    doneRows.forEach(b=>{
+      const t=normalizeTime(b.time_slot);
+      const key=b.booking_date+'|'+t;
+      if(!countedSlots.has(key)){max+=slotCapacityUnit(b.booking_date,st.id,t);countedSlots.add(key);}
+    });
+    const got=doneRows.reduce((sum,b)=>sum+(Number(b.unit)||2),0);
+    let workDays=dates.reduce((sum,ds)=>sum+actualsPtBusinessDay(ds,st.id),0);
+    // 実施済の午前・午後の有無で出勤日数も補正する（半日設定でも午後実施済があれば1日）
+    dates.forEach(ds=>{
+      const dayDone=doneRows.filter(b=>b.booking_date===ds);
+      if(!dayDone.length)return;
+      const hasAm=dayDone.some(b=>timeMins(normalizeTime(b.time_slot))<timeMins('12:30'));
+      const hasPm=dayDone.some(b=>timeMins(normalizeTime(b.time_slot))>=timeMins('14:00'));
+      const implied=(hasAm?0.5:0)+(hasPm?0.5:0);
+      const base=actualsPtBusinessDay(ds,st.id);
+      if(implied>base)workDays+=implied-base;
+    });
     const rate=max?got/max*100:null;
     const openRate=rate==null?null:Math.max(0,100-rate);
     const avg=workDays?got/workDays:null;
@@ -5560,7 +5577,7 @@ async function anRenderUnit(){
   el.innerHTML=`<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%">
     <thead><tr><th ${th}>担当</th><th ${th}>取得単位数</th><th ${th}>単位取得率</th><th ${th}>空き枠率</th><th ${th}>平均取得単位数</th></tr></thead>
     <tbody>${body}</tbody></table></div>
-    <div style="font-size:10px;color:#8E8E93;margin-top:6px;line-height:1.6">取得単位数＝「実施済」の単位数合計。MAXは条件に合う日に実際に設定されている枠の単位数合計です（終日は20単位、半日は10単位が目安。第2・4・5木曜と土曜の半日、休診日、PT休暇、臨時枠の単位数も反映します）。週は診療カレンダーと同じ数え方です。平均取得単位数＝実施済単位数 ÷ 出勤日数（半日は0.5日）。</div>`;
+    <div style="font-size:10px;color:#8E8E93;margin-top:6px;line-height:1.6">取得単位数＝「実施済」の単位数合計。MAXは条件に合う日に実際に設定されている枠の単位数合計です（終日は20単位、半日は10単位が目安。第2・4・5木曜と土曜の半日、休診日、PT休暇、臨時枠の単位数も反映します）。設定上は半日でも、休憩（12:30〜14:00）をまたいで午後に実施済がある日は1日勤務としてMAX・出勤日数に数えます。週は診療カレンダーと同じ数え方です。平均取得単位数＝実施済単位数 ÷ 出勤日数（半日は0.5日）。</div>`;
 }
 
 // ---- キャンセル履歴 ----
