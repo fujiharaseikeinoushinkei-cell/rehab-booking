@@ -5553,6 +5553,24 @@ async function anRenderUnit(){
       const key=b.booking_date+'|'+t;
       if(!countedSlots.has(key)){max+=slotCapacityUnit(b.booking_date,st.id,t);countedSlots.add(key);}
     });
+    // 午後に実施済がある日は終日勤務として、午後の通常枠すべてをMAXに加える（午前も同様）。
+    dates.forEach(ds=>{
+      const rule=tempRuleFor(ds,st.id);
+      if(rule&&rule.mode==='replace')return;
+      const dayDone=doneRows.filter(b=>b.booking_date===ds);
+      if(!dayDone.length)return;
+      const hasAm=dayDone.some(b=>timeMins(normalizeTime(b.time_slot))<timeMins('12:30'));
+      const hasPm=dayDone.some(b=>timeMins(normalizeTime(b.time_slot))>=timeMins('14:00'));
+      slotDefsForDay(parseLocalDate(ds).getDay(),st.id).forEach(t=>{
+        const nt=normalizeTime(t);
+        const isAm=timeMins(nt)<timeMins('12:30');
+        const isPm=timeMins(nt)>=timeMins('14:00');
+        if(!((isAm&&hasAm)||(isPm&&hasPm)))return;
+        if(anUnitTimes.size&&!anUnitTimes.has(nt))return;
+        const key=ds+'|'+nt;
+        if(!countedSlots.has(key)){max+=slotCapacityUnit(ds,st.id,nt);countedSlots.add(key);}
+      });
+    });
     const got=doneRows.reduce((sum,b)=>sum+(Number(b.unit)||2),0);
     let workDays=dates.reduce((sum,ds)=>sum+actualsPtBusinessDay(ds,st.id),0);
     // 実施済の午前・午後の有無で出勤日数も補正する（半日設定でも午後実施済があれば1日）
