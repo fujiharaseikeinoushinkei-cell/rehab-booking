@@ -802,9 +802,8 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
   <div class="pad pt-12" id="atab-logs" style="display:none">
     <div class="card" style="padding:12px;margin-bottom:12px">
       <div style="font-size:14px;font-weight:700;margin-bottom:8px">患者分析</div>
-      <div id="an-modes" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
-      <div id="an-controls"></div>
-      <div id="an-table"></div>
+      <div id="an-pat-search"></div>
+      <div id="an-pat-detail"></div>
     </div>
     <div class="an-two-col" style="margin-bottom:12px">
       <div class="card" style="padding:12px">
@@ -5317,11 +5316,11 @@ async function renderLogs(){
 
 
 // ---- 分析（患者分析・キャンセル履歴・操作履歴） ----
-let anMode='search';          // search=患者検索 / therapist=担当別 / kana=アイウエオ順 / selected=選択した患者
-let anTherapist='';
-let anQuery='';
-let anPickQuery='';
-let anChecked=new Set();
+let anPatQuery='';            // 患者検索の入力（名前・ふりがな・患者ID）
+let anPatPid='';              // 選択中の患者ID
+let anPatMonth='';            // 'YYYY-MM'（空なら今月）
+let anPatRows=null;           // 選択患者・選択月の予約（予約＋実施済）
+let anPatRowsKey='';          // 患者ID|月
 let anDoneCount=null;         // {患者ID: 実施済の回数}
 let anCancelNotifs=null;      // 患者自身のキャンセル通知（全期間）
 let anNoshowRows=[];          // 当日キャンセル（不在）の予約（全期間）
@@ -5376,7 +5375,7 @@ async function anLoadCancel(){
     .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||b.id-a.id);
 }
 async function renderAnalysis(reload){
-  const tbl=document.getElementById('an-table');
+  const tbl=document.getElementById('an-pat-detail');
   if(reload||anDoneCount===null||anCancelNotifs===null){
     tbl.innerHTML='<div class="empty" style="padding:16px">読み込み中...</div>';
     try{
@@ -5387,83 +5386,89 @@ async function renderAnalysis(reload){
       return;
     }
   }
-  anRenderModes();anRenderControls();anRenderTable();anRenderUnitControls();anRenderUnit();anRenderCancelSearch();anRenderCancel();
+  anRenderPatientSearch();anRenderPatientDetail();anRenderUnitControls();anRenderUnit();anRenderCancelSearch();anRenderCancel();
   if(anLogOpen)renderLogs();
 }
-function anRenderModes(){
-  const el=document.getElementById('an-modes');
-  const chip=(m,label)=>`<button class="btn btn-sm" onclick="anSetMode('${m}')" style="${anMode===m?'background:#007AFF;color:#fff;border-color:#007AFF':'background:#fff;color:#000;border:1px solid #C7C7CC;box-shadow:none'}">${label}</button>`;
-  el.innerHTML=chip('search','患者検索')+chip('therapist','担当別')+chip('kana','アイウエオ順')+chip('selected','選択した患者');
+function anRenderPatientSearch(){
+  const el=document.getElementById('an-pat-search');
+  if(!el)return;
+  el.innerHTML=`<div class="input-group" style="margin-bottom:0"><input type="text" id="an-pat-q" placeholder="患者検索（名前・ふりがな・患者ID）" value="${anEsc(anPatQuery)}" oninput="anPatQuery=this.value;anRenderPatientResults()" autocomplete="off"></div><div id="an-pat-results"></div>`;
+  anRenderPatientResults();
 }
-function anSetMode(m){anMode=m;anRenderModes();anRenderControls();anRenderTable();}
-function anRenderControls(){
-  const el=document.getElementById('an-controls');
-  if(anMode==='search'){
-    el.innerHTML=`<div class="input-group" style="margin-bottom:8px"><input type="text" id="an-q" placeholder="名前・ふりがな・患者IDで検索" value="${anEsc(anQuery)}" oninput="anQuery=this.value;anRenderTable()" autocomplete="off"></div>`;
-  }else if(anMode==='therapist'){
-    if(!staffList.some(t=>t.id===anTherapist))anTherapist=staffList[0]?staffList[0].id:'';
-    el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${staffList.map(t=>`<button class="btn btn-sm" onclick="anTherapist='${t.id}';anRenderControls();anRenderTable()" style="${anTherapist===t.id?'background:#007AFF;color:#fff;border-color:#007AFF':'background:#fff;color:#000;border:1px solid #C7C7CC;box-shadow:none'}">${t.name}</button>`).join('')}</div>`;
-  }else if(anMode==='selected'){
-    el.innerHTML=`<div style="font-size:12px;color:#8E8E93;margin-bottom:6px">患者の左側のチェックボックスにチェックを入れると、下の患者分析に表示されます。</div>
-      <div class="input-group" style="margin-bottom:6px"><input type="text" id="an-pq" placeholder="患者を絞り込み（名前・ふりがな・ID）" value="${anEsc(anPickQuery)}" oninput="anPickQuery=this.value;anRenderPicker()" autocomplete="off"></div>
-      <div id="an-pick" style="max-height:220px;overflow-y:auto;border:1px solid #E5E5EA;border-radius:10px;margin-bottom:10px"></div>`;
-    anRenderPicker();
-  }else{
-    el.innerHTML='';
-  }
-}
-function anRenderPicker(){
-  const box=document.getElementById('an-pick');
+function anRenderPatientResults(){
+  const box=document.getElementById('an-pat-results');
   if(!box)return;
-  const ids=anPatientIds().filter(id=>anMatch(id,anPickQuery)).sort(anSortKana);
-  box.innerHTML=ids.length?ids.map(id=>`<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #F2F2F7;font-size:13px;cursor:pointer"><input type="checkbox" ${anChecked.has(id)?'checked':''} onchange="anToggle('${id}',this.checked)"><span style="font-weight:600">${anEsc(patients[id].name)}</span><span style="font-size:11px;color:#8E8E93">${id}</span></label>`).join('')
-    :'<div style="font-size:12px;color:#8E8E93;padding:10px">該当する患者がいません</div>';
+  if(!anNorm(anPatQuery)){box.innerHTML=anPatPid?'':'<div style="font-size:12px;color:#8E8E93;padding:8px 2px">名前（漢字・ふりがな）や患者IDを入力すると、該当する患者が表示されます。押すと詳細が出ます。</div>';return;}
+  const ids=anPatientIds().filter(id=>anMatch(id,anPatQuery)).sort(anSortKana).slice(0,12);
+  box.innerHTML=ids.length?ids.map(id=>`<div class="cal-pt-row" style="cursor:pointer;${id===anPatPid?'background:#EEF7FF':''}" onclick="anSelectPatient('${id}')"><span style="font-weight:600">${anEsc(patients[id].name)}</span><span style="font-size:11px;color:#8E8E93">${anEsc(patients[id].kana||'')}　${id}${isEndedPatient(id)?' ／終了':''}</span></div>`).join('')
+    :'<div style="font-size:12px;color:#8E8E93;padding:8px 2px">該当する患者がいません</div>';
 }
-function anToggle(id,on){
-  if(on)anChecked.add(id);else anChecked.delete(id);
-  if(anMode==='selected')anRenderTable();else anRenderTable();
+function anSelectPatient(id){
+  anPatPid=id;anPatRows=null;anPatRowsKey='';
+  anRenderPatientResults();anRenderPatientDetail();
 }
-function anStats(pid){
-  const visits=(anDoneCount&&anDoneCount[String(pid)])||0;
-  const sd=rehabStartDates[String(pid)];
-  let days=null,avg=null;
-  if(sd){
-    const d=Math.floor((TODAY-parseLocalDate(sd))/864e5)+1;   // リハビリ開始日を1日目として数える
-    if(d>0){days=d;avg=visits/Math.max(1,d/AN_DAYS_PER_MONTH);}
+function anFmtDate(v){
+  if(!v)return '—';
+  const ds=v instanceof Date?dateStr(v):String(v).slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds))return anEsc(String(v));
+  const d=parseLocalDate(ds);
+  return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${DAY_NAMES[d.getDay()]}）`;
+}
+async function anRenderPatientDetail(){
+  const el=document.getElementById('an-pat-detail');
+  if(!el)return;
+  const pid=anPatPid;
+  if(!pid||!patients[pid]){el.innerHTML='';return;}
+  if(!anPatMonth)anPatMonth=`${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,'0')}`;
+  const p=patients[pid];
+  const key=pid+'|'+anPatMonth;
+  if(anPatRowsKey!==key){
+    el.innerHTML='<div class="empty" style="padding:16px">読み込み中...</div>';
+    try{
+      const days=monthDays(anPatMonth);
+      const {data,error}=await sb.from('bookings').select('id,booking_date,time_slot,therapist,status,unit')
+        .eq('patient_id',pid).in('status',['reserved','done'])
+        .gte('booking_date',days[0]).lte('booking_date',days[days.length-1])
+        .order('id',{ascending:true});
+      if(error)throw error;
+      const bySlot=new Map();
+      (data||[]).forEach(b=>bySlot.set(`${b.booking_date}|${b.therapist}|${normalizeTime(b.time_slot)}`,b));
+      anPatRows=[...bySlot.values()];
+      anPatRowsKey=key;
+    }catch(e){
+      console.error('患者分析の取得に失敗しました',e);
+      el.innerHTML='<div class="empty" style="padding:16px;color:#FF3B30">データの取得に失敗しました。再読み込みしてください。</div>';
+      return;
+    }
+    if(anPatPid!==pid)return;
   }
-  return {visits,days,avg};
+  const planned=(anPatRows||[]).filter(b=>b.status==='reserved').reduce((sum,b)=>sum+(Number(b.unit)||2),0);
+  const done=(anPatRows||[]).filter(b=>b.status==='done').reduce((sum,b)=>sum+(Number(b.unit)||2),0);
+  const item=(label,value)=>`<div style="flex:1 1 150px;min-width:0;background:#F2F2F7;border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:#8E8E93">${label}</div><div style="font-size:15px;font-weight:700;margin-top:2px">${value}</div></div>`;
+  el.innerHTML=`
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+      ${item('患者名',`${anEsc(p.name)}<span style="font-size:11px;font-weight:400;color:#8E8E93;margin-left:6px">${anEsc(p.kana||'')}　${pid}${isEndedPatient(pid)?' ／終了':''}</span>`)}
+      ${item('診断名',anEsc(p.disease||'—'))}
+      ${item('算定開始日',anFmtDate(p.rehabBillingStartDate||rehabBillingStartDates[String(pid)]))}
+      ${item('リハ開始',anFmtDate(p.rehabStartDate||rehabStartDates[String(pid)]))}
+      ${item('リハビリ期限',anFmtDate(p.deadline))}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin:12px 0 8px">
+      <span style="font-size:12px;font-weight:600;color:#5B6B7C">条件：月</span>
+      <select style="font-size:13px;padding:6px 8px;border:1px solid #D1D1D6;border-radius:8px;background:#fff" onchange="anPatMonth=this.value;anRenderPatientDetail()">${anUnitMonthOptions().map(o=>`<option value="${o.ym}" ${o.ym===anPatMonth?'selected':''}>${o.label}</option>`).join('')}</select>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <div style="flex:1 1 200px;min-width:0;background:#EEF7FF;border-radius:10px;padding:10px 12px">
+        <div style="font-size:11px;color:#5B6B7C">実施予定単位＋実施済単位</div>
+        <div style="font-size:22px;font-weight:700;margin-top:2px">${planned+done}単位</div>
+        <div style="font-size:11px;color:#8E8E93">実施予定 ${planned}単位 ＋ 実施済 ${done}単位</div>
+      </div>
+      <div style="flex:1 1 200px;min-width:0;background:#F0FDF4;border-radius:10px;padding:10px 12px">
+        <div style="font-size:11px;color:#5B6B7C">実施済単位数</div>
+        <div style="font-size:22px;font-weight:700;margin-top:2px">${done}単位</div>
+      </div>
+    </div>`;
 }
-function anRenderTable(){
-  const el=document.getElementById('an-table');
-  let ids=[];let hint='';
-  if(anMode==='search'){
-    if(!anNorm(anQuery))hint='名前・ふりがな・患者IDを入力すると、該当する患者が表示されます。';
-    else ids=anPatientIds().filter(id=>anMatch(id,anQuery)).sort(anSortKana);
-  }else if(anMode==='therapist'){
-    ids=anPatientIds().filter(id=>patients[id].therapist===anTherapist).sort(anSortKana);
-  }else if(anMode==='kana'){
-    ids=anPatientIds().sort(anSortKana);
-  }else{
-    ids=anPatientIds().filter(id=>anChecked.has(id)).sort(anSortKana);
-    if(!ids.length)hint='上の一覧でチェックを入れた患者が、ここに表示されます。';
-  }
-  if(!ids.length){el.innerHTML=`<div style="font-size:12px;color:#8E8E93;padding:10px 2px">${hint||'該当する患者がいません'}</div>`;return;}
-  const th='style="background:#F2F2F7;padding:6px 8px;font-size:11px;font-weight:600;white-space:nowrap;border-bottom:1px solid #E5E5EA;text-align:left"';
-  const td='style="padding:6px 8px;font-size:12px;border-bottom:1px solid #F2F2F7;vertical-align:top"';
-  el.innerHTML=`<div style="font-size:11px;color:#8E8E93;margin-bottom:4px">${ids.length}名</div>
-    <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;min-width:520px">
-    <thead><tr><th ${th}></th><th ${th}>患者名</th><th ${th}>診断名</th><th ${th}>利用回数の合計</th><th ${th}>平均利用回数<br>（回/月）</th><th ${th}>利用期間<br>（開始日から）</th></tr></thead>
-    <tbody>${ids.map(id=>{
-      const p=patients[id],st=anStats(id);
-      return `<tr><td ${td}><input type="checkbox" ${anChecked.has(id)?'checked':''} onchange="anToggle('${id}',this.checked)"></td>
-        <td ${td}><span style="font-weight:600">${anEsc(p.name)}</span><div style="font-size:10px;color:#8E8E93">${id}${isEndedPatient(id)?' ／終了':''}</div></td>
-        <td ${td}>${anEsc(p.disease||'—')}</td>
-        <td ${td}>${st.visits}回</td>
-        <td ${td}>${st.avg==null?'—':st.avg.toFixed(1)+'回/月'}</td>
-        <td ${td}>${st.days==null?'—':st.days+'日'}</td></tr>`;}).join('')}</tbody></table></div>
-    <div style="font-size:10px;color:#8E8E93;margin-top:6px;line-height:1.5">利用回数＝「実施済」の回数。平均利用回数＝利用回数 ÷ （リハビリ開始日からの日数 ÷ 30.4375）。1か月に満たない場合は1か月として計算。利用期間は開始日を1日目として数えます。リハビリ開始日が未登録の患者は「—」です。</div>`;
-}
-
 
 // ---- 単位取得分析 ----
 // 条件（月・週・曜日・時間）で絞り、担当別に取得単位数／MAX・取得率・空き枠率・平均取得単位数を出す。
