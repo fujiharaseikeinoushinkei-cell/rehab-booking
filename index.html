@@ -261,6 +261,10 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-hero p{font-size:13px;line-height:1.7;color:#173f6d;margin:13px 0 0;white-space:normal}
     #s-top .tp-main{position:relative;z-index:1;margin:-16px 12px 0;padding:17px 13px 12px;gap:12px;background:rgba(255,255,255,.97);border:1px solid #e7f0f8;border-radius:20px 20px 0 0;box-shadow:0 -5px 22px rgba(42,108,160,.08)}
     #s-top .tp-title{font-size:22px;color:#123e70;gap:9px;padding:0 0 2px}
+    #s-top .tp-yearend{background:#f7f9fb;border:1px solid #e3e8ef;border-radius:10px;color:#1c1c1e;padding:11px 12px;text-align:center;line-height:1.6}
+    #s-top .tp-yearend .ttl{font-size:13px;font-weight:700}
+    #s-top .tp-yearend .dates{font-size:19px;font-weight:800;letter-spacing:.02em}
+    #s-top .tp-yearend .sub{font-size:12.5px}
     #s-top .tp-title .tp-leaf{display:none}
     #s-top .tp-caution{background:#f7f9fb;border:1px solid #e3e8ef;border-bottom:none;border-radius:10px 10px 0 0;color:#1c1c1e;font-size:12.5px;line-height:1.7;padding:10px 12px 2px;text-align:left}    #s-top .tp-notice{background:#f7f9fb;border:1px solid #e3e8ef;border-top:none;border-radius:0 0 10px 10px;color:#1c1c1e;font-size:12.5px;line-height:1.7;padding:2px 12px 10px;margin-top:-12px;text-align:left}
     #s-top .tp-idcard{background:linear-gradient(135deg,#f0f9ff,#e6f5ff);border:1px solid #c9e7fb;border-radius:15px;padding:13px 12px;color:#164d82}
@@ -343,6 +347,13 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
 
     <main class="tp-main">
       <div class="tp-title"><span class="tp-leaf">🌿</span><span>📅 リハビリ予約</span><span class="tp-leaf">🌿</span></div>
+
+      <div class="tp-yearend" id="year-end-notice">
+        <div class="ttl">年末年始休診のお知らせ</div>
+        <div class="dates">12月27日（日）〜1月3日（日）休診</div>
+        <div class="sub">1月4日（月）から通常診療いたします。</div>
+      </div>
+      <script>if(new Date()>new Date('2027-01-03T23:59:59')){var ye=document.getElementById('year-end-notice');if(ye)ye.style.display='none';}</script>
 
 
       <button class="tp-btn tp-btn-primary" onclick="showScreen('s-patient-login')">
@@ -1171,7 +1182,9 @@ function formatPatientDeadline(deadline){
 }
 function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
 function monday(d){const r=new Date(d);r.setDate(r.getDate()-((d.getDay()+6)%7));return r;}
-function isHoliday(ds){return holidays.has(ds);}
+// 年末年始休診（2026-12-27〜2027-01-03）：お知らせ表示と合わせて、カレンダー・予約でも休診として扱う
+const YEAR_END_CLOSED=new Set(['2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03']);
+function isHoliday(ds){return holidays.has(ds)||YEAR_END_CLOSED.has(ds);}
 function isLeave(ds,th){return leaves[th]&&leaves[th].has(ds);}
 // その担当者が「全休」のPT休暇か（半休は含まない）
 function isLeaveFullDay(ds,th){
