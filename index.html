@@ -4541,18 +4541,23 @@ function adminLogin(){
     document.getElementById('admin-pw').value='';
     const now=getJSTToday();
     document.getElementById('admin-date-sub').textContent=`${now.getFullYear()}年${now.getMonth()+1}月`;
-    renderNotifications();renderDeadline();renderSettingsDisplay();
-    renderTodaySchedule();
     weekTableOffset=0;
     weekTableWeekendMode=false;
-    populateClinicSettingsInputs();
-    renderPatientMessageSelected();
-    document.getElementById('s-start').value=settings.start;
-    document.getElementById('s-end').value=settings.end;
-    document.getElementById('s-tstart').value=settings.tstart;
-    document.getElementById('s-tend').value=settings.tend;
     showScreen('s-admin');
-    renderNotifications();
+    // どれか1つの描画でエラーが出ても管理画面全体が白紙にならないよう個別に実行する
+    const safeAdminRender=(label,fn)=>{try{fn();}catch(e){console.error('admin render error',label,e);showToast('「'+label+'」の表示でエラーが出ました。再読み込みしてください','#FF3B30');}};
+    safeAdminRender('お知らせ',renderNotifications);
+    safeAdminRender('期限',renderDeadline);
+    safeAdminRender('設定',renderSettingsDisplay);
+    safeAdminRender('本日の予定',renderTodaySchedule);
+    safeAdminRender('クリニック設定',populateClinicSettingsInputs);
+    safeAdminRender('患者メッセージ',renderPatientMessageSelected);
+    safeAdminRender('受付期間',()=>{
+      document.getElementById('s-start').value=settings.start;
+      document.getElementById('s-end').value=settings.end;
+      document.getElementById('s-tstart').value=settings.tstart;
+      document.getElementById('s-tend').value=settings.tend;
+    });
     dbLog('admin','login','管理者ログイン');
   } else {document.getElementById('admin-err').style.display='block';}
 }
