@@ -1044,18 +1044,19 @@ let bookingUnits={}; // {date:{staffId:{time:1|2}}} 1単位(20分)か2単位(40�
 let notifications=[];
 let settings={start:"",end:"",tstart:"",tend:""};
 // ---- 外部リンク（最大4つ）：アイコン・表示名・URL ----
+// 設定の読み込みに失敗してもトップ表示が崩れないよう、現在のリンクを初期値にする（DB設定が読めればそちらを優先）
 let externalLinks=[
-  {label:'体づくり',url:'',icon:'💪'},
-  {label:'自主トレ',url:'',icon:'🏃'},
-  {label:'',url:'',icon:'🔗'},
-  {label:'',url:'',icon:'🔗'}
+  {label:'ホームページ',url:'https://www.fujiharaseikei.com/',icon:'home'},
+  {label:'インスタ',url:'https://www.instagram.com/fujiharaseikei.0511/',icon:'📷'},
+  {label:'みんなの自主トレ',url:'https://fujiharaseikeinoushinkei-cell.github.io/tore-site/',icon:'🌱'},
+  {label:'老化予防ラボ',url:'https://fujiharaseikeinoushinkei-cell.github.io/aging-lab/',icon:'🧬'}
 ];
 let externalLinksFromDb=false;
 // PICK UP（老化予防ラボ更新情報）：1件＝「日付|タイトル」。管理画面の外部リンク設定で編集できる
 let pickupNews=[
-  '2026.12.16|夜中に何度もトイレに起きる。夜間頻尿と眠りの関係',
-  '2026.12.16|鼻から脳へ「細胞を若返らせる」遺伝子治療、5人に投与と企業発表。効果はまだ不明',
-  '2026.12.16|凍った道で滑らないために。冬の歩き方と靴選び'
+  '2026.12.21|座ったままでも運動になる？椅子を使った運動の根拠|https://images.pexels.com/photos/6974990/pexels-photo-6974990.jpeg?auto=compress&cs=tinysrgb&w=600|99',
+  '2026.12.21|GLP-1とアミリンを組み合わせた週1回注射、米国で承認。体重は平均約20％減',
+  '2026.12.21|冬になると体がかゆい。皮脂欠乏と保湿の量・回数の目安'
 ];
 // おすすめ記事（1件目）の写真。3つ目に画像URLが無い場合は、タイトルに合う写真をここから使う
 const PICKUP_FEATURED_PHOTOS=[
