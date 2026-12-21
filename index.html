@@ -1768,6 +1768,9 @@ async function loadAllData(){
       .eq('dismissed',false).order('created_at',{ascending:false}).limit(40),
     sb.from('special_business_days').select('*'),
   ]);
+  // 取得に失敗した表がある場合は空データとして進めず、エラーとして扱う（再試行・警告表示のため）
+  const loadErrors=[srRes,sdRes,hdRes,ldRes,pdRes,brRes,doneBrRes,ndRes,spRes].filter(r=>r&&r.error);
+  if(loadErrors.length)throw new Error('データ取得に失敗しました: '+loadErrors.map(r=>r.error.message||'').join(' / '));
 
   // settings
   (srRes.data||[]).forEach(r=>{
@@ -7101,7 +7104,13 @@ function printActuals(){const old=document.title;document.title='リハビリ実
 // ---- INIT ----
 async function init(){
   try{
-    await loadAllData();
+    // 一時的な通信失敗に備えて最大3回まで再試行する
+    let lastLoadError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{await loadAllData();lastLoadError=null;break;}
+      catch(e){lastLoadError=e;console.error('load attempt '+(attempt+1)+' failed',e);if(attempt<2)await new Promise(r=>setTimeout(r,1500));}
+    }
+    if(lastLoadError)throw lastLoadError;
     await ensureTentativePatients();
     document.getElementById('top-clinic-name').textContent=clinicName;
     renderTopSubtitle();
@@ -7111,7 +7120,10 @@ async function init(){
     renderTopLinks();
   }catch(e){
     console.error('init error',e);
-    alert('データの読み込みに失敗しました。\nインターネット接続を確認してページを再読み込みしてください。');
+    const warn=document.createElement('div');
+    warn.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#B42318;color:#fff;padding:12px 16px;font-size:14px;text-align:center;line-height:1.6';
+    warn.innerHTML='データの読み込みに失敗しました。表示されている内容は最新ではありません。<button onclick="location.reload()" style="margin-left:10px;padding:4px 14px;border:none;border-radius:8px;background:#fff;color:#B42318;font-weight:700;cursor:pointer">再読み込み</button>';
+    document.body.appendChild(warn);
   }finally{
     document.getElementById('loading-overlay').style.display='none';
     document.getElementById('app').style.display='block';
