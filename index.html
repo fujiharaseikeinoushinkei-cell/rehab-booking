@@ -314,6 +314,11 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-banner-tore .main{flex:1;min-width:0}
     #s-top .tp-banner-tore .t{display:block;font-size:18px;font-weight:800;color:#2e7d32;letter-spacing:.04em;line-height:1.25}
     #s-top .tp-banner-tore .sub{display:block;font-size:10px;color:#5f7a61;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #s-top .tp-banner-physical{border:1.5px solid #bcd9f5;background:linear-gradient(90deg,#f2f8fe,#fff);box-shadow:0 3px 10px rgba(21,101,192,.08)}
+    #s-top .tp-banner-physical .ic{font-size:27px;flex-shrink:0}
+    #s-top .tp-banner-physical .main{flex:1;min-width:0}
+    #s-top .tp-banner-physical .t{display:block;font-size:18px;font-weight:800;color:#1565c0;letter-spacing:.04em;line-height:1.25}
+    #s-top .tp-banner-physical .sub{display:block;font-size:10px;color:#5b748c;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #s-top .tp-banner .chev{color:#b7c3cf;font-size:18px;flex-shrink:0}
     #s-top .tp-icon-row{display:flex;gap:6px;margin-top:10px}
     #s-top .tp-icon-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:6px 2px;cursor:pointer;font-family:inherit;min-height:0}
@@ -6606,6 +6611,7 @@ function topLinkKind(l){
   const t=String(l.label||'')+' '+String(l.url||'');
   if(/aging-lab|老化予防/.test(t))return 'aging';
   if(/tore-site|自主トレ/.test(t))return 'tore';
+  if(/physical-therapy|物理療法/.test(t))return 'physical';
   if(/instagram|インスタ/.test(t))return 'instagram';
   return 'icon';
 }
@@ -6615,7 +6621,6 @@ function renderTopLinks(){
   if(!el)return;
   const items=getExternalLinks().map((l,i)=>({...l,i,kind:topLinkKind(l)})).filter(l=>String(l.label||'').trim());
   const card=document.getElementById('top-links-card');
-  if(!items.length){el.style.display='none';el.innerHTML='';if(card)card.style.display='none';return;}
   if(card)card.style.display='block';
   el.style.display='block';
   const aging=items.find(l=>l.kind==='aging');
@@ -6663,6 +6668,11 @@ function renderTopLinks(){
       +'<span class="sub">〜毎日の小さな一歩、未来のあなたをつくる〜</span></span>'
       +'<span class="chev">›</span></button>';
   }
+  // 当院の物理療法：外部リンク設定に依存せず常時表示（みんなの自主トレの下）
+  html+='<button class="tp-banner tp-banner-physical" onclick="window.open(\'https://fujiharaseikeinoushinkei-cell.github.io/physical-therapy/\',\'_blank\',\'noopener,noreferrer\')">'
+    +'<span class="ic">🩺</span><span class="main"><span class="t">当院の物理療法</span>'
+    +'<span class="sub">痛みをやわらげ、動きやすい体へ ― 7つの機器をご紹介</span></span>'
+    +'<span class="chev">›</span></button>';
   if(icons.length){
     html+='<div class="tp-icon-row">'+icons.map(l=>
       '<button class="tp-icon-item" onclick="openExternalLink('+l.i+')">'
