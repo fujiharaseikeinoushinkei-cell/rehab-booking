@@ -2752,7 +2752,10 @@ async function renderTodaySchedule(){
   let html='<div style="display:flex;gap:10px;align-items:stretch;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch">';
   staffList.forEach(s=>{
     const th=s.id;
-    const times=timesForDate(ds,th).sort((a,b)=>{
+    // 通常枠の開始時刻に加え、枠とずれた開始時刻の予約（例：9:30開始の1単位）も行として表示する
+    const slotTimes=timesForDate(ds,th);
+    const bookingTimes=Object.entries(bookings[ds]?.[th]||{}).filter(([,pid])=>pid).map(([t])=>normalizeTime(t));
+    const times=[...new Set([...slotTimes.map(t=>normalizeTime(t)),...bookingTimes])].sort((a,b)=>{
       const [ah,am]=a.split(':').map(Number);
       const [bh,bm]=b.split(':').map(Number);
       return (ah*60+am)-(bh*60+bm);
@@ -2769,7 +2772,8 @@ async function renderTodaySchedule(){
         const pid=bookings[ds]?.[th]?.[t];
         const status=bookingStatuses[ds]?.[th]?.[t]||'reserved';
         const empty=!pid;
-        const slotOff=!isSlotAvailable(ds,t,th);
+        const unit=Number(bookingUnits[ds]?.[th]?.[t])||2;
+        const slotOff=empty&&!isSlotAvailable(ds,t,th);
         if(slotOff){
           const lv=isLeave(ds,th);
           const lvFull=lv&&(leaveData.find(l=>l.therapist===th&&l.leave_date===ds)?.half_type||'full')==='full';
@@ -2783,7 +2787,7 @@ async function renderTodaySchedule(){
         visibleCount++;
         html+=`<div class="sched-row" style="min-width:0;cursor:pointer" onclick="${empty?`weekTableBookModal('${ds}','${th}','${t}')`:`weekTableStatusModal('${ds}','${th}','${t}')`}" title="${empty?'クリックして予約登録':'クリックして実施済・キャンセル等を変更'}">
           <span class="sched-time" style="font-weight:600;flex:0 0 42px;font-size:11px">${t}</span>
-          <span class="sched-name" title="${empty?'空き':(patients[pid]?.name||'不明')}" style="${empty?'color:#C7C7CC':'font-weight:500'};font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${empty?'空き':(patients[pid]?.name||'不明')}</span>
+          <span class="sched-name" title="${empty?'空き':(patients[pid]?.name||'不明')}" style="${empty?'color:#C7C7CC':'font-weight:500'};font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${empty?'空き':((patients[pid]?.name||'不明')+(unit!==2?'（'+unit+'単位）':''))}</span>
           ${!empty?statusChip(status):'<span class="chip chip-open" style="font-size:10px;flex:0 0 auto">空き</span>'}
         </div>`;
       });
