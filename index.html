@@ -866,7 +866,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <div class="card">
       <div style="font-size:14px;font-weight:600;margin-bottom:14px">クリニック名・システム名</div>
       <div class="input-group"><label>表示名</label><input type="text" id="cn-name" placeholder="クリニック、施設名、サービス名"></div>
-      <div class="input-group"><label>トップページの注意文（サブタイトル）</label><input type="text" id="cn-subtitle" placeholder="例：当日キャンセルは電話をお願いします。"></div>
+      <div class="input-group"><label>トップページの注意文（サブタイトル）</label><textarea id="cn-subtitle" rows="3" placeholder="例：当日キャンセルは電話をお願いします。&#10;改行した位置で、トップページでも改行されます。"></textarea><div style="font-size:11px;color:#8E8E93;margin-top:4px">Enterで改行すると、トップページの注意文もその位置で改行されます。</div></div>
       <div class="input-group"><label>電話番号</label><input type="tel" id="cn-phone" placeholder="例：055-254-0511" autocomplete="off"></div>
       <button class="btn btn-primary btn-block" onclick="saveClinicName()">変更する</button>
       <p id="cn-saved" style="font-size:13px;color:#34C759;margin-top:8px;display:none;text-align:center">✓ 変更しました</p>
@@ -6459,7 +6459,8 @@ function renderTopSubtitleCore(){
   const telHref=clinicPhone?clinicPhone.replace(/[^0-9+]/g,''):'';
   // 電話番号は tel: リンクにする（外部サイトへは遷移させない）。注意文中に直接書かれた電話番号もタップで発信できる。
   const telLink=(num)=>`<a href="tel:${String(num).replace(/[^0-9+]/g,'')}" onclick="event.stopPropagation();" style="color:#007AFF;text-decoration:none;font-weight:600">${num}</a>`;
-  const subtitleHtml=String(topSubtitleText||'当日キャンセルは電話をお願いします。').replace(/0\d{1,4}-\d{1,4}-\d{3,4}/g,m=>telLink(m));
+  // 設定で改行した位置をそのまま改行として表示する
+  const subtitleHtml=escapeHtml(String(topSubtitleText||'当日キャンセルは電話をお願いします。')).replace(/\r\n|\r|\n/g,'<br>').replace(/0\d{1,4}-\d{1,4}-\d{3,4}/g,m=>telLink(m));
   el.innerHTML=`${subtitleHtml}${clinicPhone?`<br><a href="tel:${telHref}" onclick="event.stopPropagation();" style="color:#007AFF;text-decoration:none;font-weight:600">TEL.${clinicPhone}</a>`:''}`;
 }
 function populateClinicSettingsInputs(){
