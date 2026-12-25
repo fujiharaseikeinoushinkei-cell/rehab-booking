@@ -1238,7 +1238,9 @@ function isLeaveForBooking(ds,th,startTime,unit=2){
 function getWeekNumberOfMonth(d){
   // その月の1日が何曜日か（日曜=0）
   const firstDay=new Date(d.getFullYear(),d.getMonth(),1).getDay();
-  return Math.ceil((d.getDate()+firstDay)/7);
+  // 月末が第6週になる月があるが、営業ルール・分析の週区分は第5週までなので、
+  // 第6週は第5週として扱う（例：2027-01-31の日曜も休診になる）
+  return Math.min(Math.ceil((d.getDate()+firstDay)/7),5);
 }
 
 // デフォルトの営業ルール
