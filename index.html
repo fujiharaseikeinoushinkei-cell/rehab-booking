@@ -711,7 +711,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
 
     <!-- 臨時リハビリ時間枠（担当・月限定） -->
     <div style="font-size:14px;font-weight:600;margin:20px 0 12px">臨時リハビリ時間枠</div>
-    <div class="card">
+    <div class="card" id="temp-slot-editor-card">
       <div class="notice notice-blue" style="margin-bottom:12px;line-height:1.7">
         指定した担当だけ、期間限定で時間枠を変える設定です。「月ごと（曜日ごと）」と「日付指定（1日だけ）」が選べ、日付指定が月ごとより優先されます。<br>
         例：PT深澤だけ2027年2月は臨時枠で予約を受け付け、他のスタッフは通常枠のまま、3月からは自動で通常枠に戻ります。2027年2月1日だけ別の時間にすることもできます。<br>
@@ -5239,6 +5239,7 @@ async function deleteTemporarySlotRule(){
   if(document.getElementById('atab-weektable')?.style.display!=='none')renderWeekTable();
 }
 function editTemporarySlotRule(therapist,month,date=''){
+  populateStaffSelect('temp-slot-th',therapist);
   const thEl=document.getElementById('temp-slot-th');
   const monthEl=document.getElementById('temp-slot-month');
   const dateEl=document.getElementById('temp-slot-date');
@@ -5247,7 +5248,10 @@ function editTemporarySlotRule(therapist,month,date=''){
   if(dateEl&&date)dateEl.value=date;
   tempSlotEditor.scope=date?'date':'month';
   loadTemporarySlotEditor();
-  document.getElementById('temp-slot-days')?.scrollIntoView({behavior:'smooth',block:'start'});
+  const {rule}=tempSlotEditorTarget();
+  if(!rule){showToast('この臨時枠を読み込めませんでした。再読み込みしてください','#FF3B30');return;}
+  showToast(getStaffName(therapist)+' '+(date||month)+' の臨時枠を編集中です。変更したら「臨時枠を保存する」を押してください','#007AFF');
+  document.getElementById('temp-slot-editor-card')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function renderTemporarySlotRuleList(){
   const el=document.getElementById('temp-slot-rule-list');
