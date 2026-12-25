@@ -714,7 +714,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     <div class="card" id="temp-slot-editor-card">
       <div class="notice notice-blue" style="margin-bottom:12px;line-height:1.7">
         指定した担当だけ、期間限定で時間枠を変える設定です。「月ごと（曜日ごと）」と「日付指定（1日だけ）」が選べ、日付指定が月ごとより優先されます。<br>
-        例：PT深澤だけ2027年2月は臨時枠で予約を受け付け、他のスタッフは通常枠のまま、3月からは自動で通常枠に戻ります。2027年2月1日だけ別の時間にすることもできます。<br>
+        例：2027年2月4日だけ8:30から60分の枠にする、という設定ができます。臨時枠以外の時間は通常枠のままです。<br>
         実績表の単位数・営業日数も、この臨時枠に合わせて集計します。休診日とPT休暇は臨時枠より優先されます。
       </div>
       <div class="input-group"><label>設定方法</label>
@@ -734,12 +734,7 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
           <input type="date" id="temp-slot-date" onchange="loadTemporarySlotEditor()">
         </div>
       </div>
-      <div class="input-group"><label>方式</label>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" class="btn" id="temp-slot-mode-replace" style="text-align:left" onclick="setTemporarySlotMode('replace')">指定した時間だけ予約表示させる</button>
-          <button type="button" class="btn" id="temp-slot-mode-add" style="text-align:left" onclick="setTemporarySlotMode('add')">指定した時間以外は通常予約枠を使用して表示させる</button>
-        </div>
-      </div>
+      <div style="font-size:12px;color:#636366;margin-bottom:10px;line-height:1.7">設定済みの臨時枠以外は通常枠のままです。臨時枠と時間が重なる通常枠は、その時間だけ表示されなくなります。</div>
       <div id="temp-slot-days"></div>
       <p id="temp-slot-err" style="font-size:13px;color:#FF3B30;margin:10px 0;display:none;line-height:1.6"></p>
       <p id="temp-slot-warn" style="font-size:13px;color:#B7791F;margin:10px 0;display:none;line-height:1.6"></p>
@@ -1065,7 +1060,7 @@ const PICKUP_FEATURED_PHOTOS=[
 const legacyLinks={homepage:'',instagram:''};  // 以前の「ホームページ」「Instagram」の設定（新しい設定を保存するまでは3つ目・4つ目に引き続き表示）
 let slotDefs=[];
 let temporarySlotRules=[]; // 臨時リハビリ時間枠 [{id,therapist,month:'YYYY-MM',mode:'replace'|'add',days:{1:[{time,unit}],...,6:[...]}}]
-let tempSlotEditor={scope:'month',mode:'replace',days:{1:[],2:[],3:[],4:[],5:[],6:[]}}; // 管理画面の編集中データ
+let tempSlotEditor={scope:'month',days:{1:[],2:[],3:[],4:[],5:[],6:[]}}; // 管理画面の編集中データ
 let holidays=new Set();
 let holidayData=[];   // 全休診日レコード（period情報含む）
 let leaves={};
@@ -1321,9 +1316,6 @@ function isWithinBusinessHours(ds,th,time){
   // 臨時リハビリ時間枠の時間内は、曜日による通常の営業パターンより優先して営業時間内とする
   // （実績表で臨時枠の実施済が除外されないようにするため）
   if(th&&tempCoveringSlot(ds,th,time))return true;
-  // 置き換え方式の月・担当では、臨時枠（と臨時営業日）以外の時間は営業時間外
-  const tempRule=th?tempRuleFor(ds,th):null;
-  if(tempRule&&tempRule.mode==='replace')return false;
   if(isDayOff(ds))return false;
   if(isAfternoonOff(ds,time))return false;
   if(isMorningOff(ds,time))return false;
@@ -1369,9 +1361,6 @@ function isSlotAvailable(ds,time,th){
     if(isLeaveForSlot(ds,th,time))return false;
     return true;
   }
-  // 置き換え方式の月・担当では、臨時枠（と臨時営業日）以外の時間は予約不可
-  const tempRule=th?tempRuleFor(ds,th):null;
-  if(tempRule&&tempRule.mode==='replace')return false;
   if(isDayOff(ds))return false;
   if(isAfternoonOff(ds,time))return false;
   if(isMorningOff(ds,time))return false;
@@ -1460,7 +1449,7 @@ function normalizeTemporarySlotRules(parsed){
     const month=date?date.slice(0,7):String(r.month);
     // 同じ担当・同じ月（日付指定は同じ日）は1ルールだけ（後から読んだものを優先）
     const idx=out.findIndex(y=>y.therapist===r.therapist&&y.month===month&&(y.date||'')===date);
-    const rule={id:String(r.id||`temp_${r.therapist}_${date||month}`),therapist:String(r.therapist),month,mode:r.mode==='add'?'add':'replace',days};
+    const rule={id:String(r.id||`temp_${r.therapist}_${date||month}`),therapist:String(r.therapist),month,mode:'add',days};
     if(date)rule.date=date;
     if(idx>=0)out[idx]=rule;else out.push(rule);
   });
@@ -1507,11 +1496,6 @@ function patientUnitFor(ds,therapist,time){
 function slotCapacityUnit(ds,therapist,time){
   const slot=tempSlotAt(ds,therapist,time);
   if(!slot)return 2;
-  const rule=tempRuleFor(ds,therapist);
-  // 追加方式で通常枠と重なる場合は、通常枠の2単位と臨時枠の大きい方で数える
-  if(rule&&rule.mode==='add'&&slotDefsForDay(parseLocalDate(ds).getDay(),therapist).includes(normalizeTime(time))){
-    return Math.max(2,slot.unit);
-  }
   return slot.unit;
 }
 
@@ -1591,6 +1575,8 @@ function isBookableStart(ds,therapist,time,unit=2){
   const tempSlot=tempSlotAt(ds,therapist,nt);
   const tempCover=tempSlot||tempCoveringSlot(ds,therapist,nt);
   if(tempCover&&!isSpecialBusinessSlot(ds,therapist,nt)){
+    // 臨時枠と重なる通常枠は削除扱い（通常枠の開始時刻からは予約できない）
+    if(nt!==tempCover.time&&slotDefsForDay(parseLocalDate(ds).getDay(),therapist).includes(nt))return false;
     const offsetUnits=Math.round((timeMins(nt)-timeMins(tempCover.time))/20);
     if(offsetUnits<0||(timeMins(nt)-timeMins(tempCover.time))%20!==0)return false;
     if(n>tempCover.unit-offsetUnits)return false;
@@ -1602,9 +1588,6 @@ function isBookableStart(ds,therapist,time,unit=2){
     }
     return true;
   }
-  // 置き換え方式の月・担当では、臨時枠と臨時営業日以外の開始時間は予約不可
-  const tempRule=tempRuleFor(ds,therapist);
-  if(tempRule&&tempRule.mode==='replace'&&!isSpecialBusinessSlot(ds,therapist,nt))return false;
   if(!isSlotAvailable(ds,nt,therapist))return false;
   if(isSpecialBusinessRangeCovers(ds,therapist,nt,n)){
     for(let i=0;i<n;i++){
@@ -1623,13 +1606,16 @@ function isBookableStart(ds,therapist,time,unit=2){
   return true;
 }
 // 指定日の予約枠の開始時間を返す。
-// 通常は「枠設定」の通常枠＋臨時営業日。臨時リハビリ時間枠がある月・担当では、
-// 置き換え方式なら通常枠を使わず臨時枠のみ、追加方式なら通常枠＋臨時枠（臨時営業日はどちらも加算）。
+// 基本は通常枠＋臨時営業日。臨時リハビリ時間枠がある場合は、臨時枠以外の時間は通常枠のままで、
+// 臨時枠と時間が重なる通常枠だけを取り除く。
 function timesForDate(ds,therapist){
   const dow=parseLocalDate(ds).getDay();
-  const rule=tempRuleFor(ds,therapist);
-  const temp=tempSlotsForDate(ds,therapist).map(x=>x.time);
-  const defined=(rule&&rule.mode==='replace')?[]:slotDefsForDay(dow,therapist);
+  const tempSlots=tempSlotsForDate(ds,therapist);
+  const temp=tempSlots.map(x=>x.time);
+  const defined=slotDefsForDay(dow,therapist).filter(t=>{
+    const start=timeMins(t),end=start+40; // 通常枠は40分
+    return !tempSlots.some(x=>start<timeMins(x.time)+x.unit*20&&timeMins(x.time)<end);
+  });
   const special=getSpecialTimesForDay(ds,therapist);
   return [...new Set([...defined,...temp,...special])].sort((a,b)=>timeMins(a)-timeMins(b));
 }
@@ -2031,10 +2017,6 @@ async function dbBookSlot(date,therapist,time,pid,unit=2,reference=false,admin=f
     const tempMax=tempSlotMaxUnit(date,therapist,normTime);
     if(tempMax!==null&&(Number(unit)||2)>tempMax){
       return{ok:false,reason:`この臨時枠（${normTime}）は最大${tempMax}単位（${tempMax*20}分）までです。単位数を見直してください。`};
-    }
-    const tempRule=tempRuleFor(date,therapist);
-    if(tempRule&&tempRule.mode==='replace'&&!tempSlotAt(date,therapist,normTime)){
-      return{ok:false,reason:`この月は臨時リハビリ時間枠の時間のみ予約できます。別の時間をお選びください。`};
     }
     return{ok:false,reason:`${normTime}は休診または営業時間外のため予約できません。別の時間をお選びください。`};
   }
@@ -5029,7 +5011,6 @@ function loadTemporarySlotEditor(){
   const {rule}=tempSlotEditorTarget();
   tempSlotEditor={
     scope:tempSlotEditor.scope==='date'?'date':'month',
-    mode:rule?rule.mode:'replace',
     days:{1:[],2:[],3:[],4:[],5:[],6:[]}
   };
   if(rule){
@@ -5043,17 +5024,7 @@ function loadTemporarySlotEditor(){
   const warn=document.getElementById('temp-slot-warn');if(warn)warn.style.display='none';
   renderTemporarySlotEditor();
 }
-function setTemporarySlotMode(mode){
-  tempSlotEditor.mode=mode==='add'?'add':'replace';
-  renderTemporarySlotEditor();
-}
 function renderTemporarySlotEditor(){
-  const replaceBtn=document.getElementById('temp-slot-mode-replace');
-  const addBtn=document.getElementById('temp-slot-mode-add');
-  const onStyle='background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700;text-align:left';
-  const offStyle='background:#fff;color:#8E8E93;text-align:left';
-  if(replaceBtn)replaceBtn.style.cssText=tempSlotEditor.mode==='replace'?onStyle:offStyle;
-  if(addBtn)addBtn.style.cssText=tempSlotEditor.mode==='add'?onStyle:offStyle;
   const isDate=tempSlotEditor.scope==='date';
   const scopeOn='flex:1;background:#007AFF;color:#fff;border-color:#007AFF;font-weight:700';
   const scopeOff='flex:1;background:#fff;color:#8E8E93';
@@ -5069,32 +5040,46 @@ function renderTemporarySlotEditor(){
   if(!el)return;
   const dateVal=document.getElementById('temp-slot-date')?.value||'';
   const dateDow=isDate&&/^\d{4}-\d{2}-\d{2}$/.test(dateVal)?parseLocalDate(dateVal).getDay():null;
-  const dows=isDate?(dateDow===null?[]:[dateDow]):[1,2,3,4,5,6];
-  let html='';
+  let html='<div style="font-size:14px;font-weight:700;margin:6px 0 8px">現在の設定済みの臨時枠</div>';
   if(isDate&&dateDow===null){
-    html='<div style="font-size:13px;color:#8E8E93;padding:10px 0">指定日を選んでください。</div>';
+    html+='<div style="font-size:13px;color:#8E8E93;padding:6px 0">指定日を選んでください。</div>';
+    el.innerHTML=html;return;
   }
-  for(const dow of dows){
-    const slots=tempSlotEditor.days[dow]||[];
-    html+=`<div style="border-top:1px solid #E5E5EA;padding:12px 0 4px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="font-weight:700;font-size:15px">${isDate?`${Number(dateVal.slice(0,4))}年${Number(dateVal.slice(5,7))}月${Number(dateVal.slice(8,10))}日（${DAY_NAMES[dow]}）の時間枠`:`${DAY_NAMES[dow]}曜`}</span>
-        <button type="button" class="btn btn-sm" style="color:#007AFF;border-color:#007AFF;font-weight:700" onclick="addTemporarySlotRow(${dow})">＋ 時間を追加</button>
-      </div>`;
-    if(!slots.length){
-      html+=`<div style="font-size:13px;color:#8E8E93;padding:2px 0 10px">${isDate?'枠なし（この日は予約不可）':'枠なし（この曜日は予約不可）'}</div>`;
-    }
-    slots.forEach((slot,idx)=>{
-      const unitOptions=[1,2,3,4,5,6].map(u=>`<option value="${u}" ${u===slot.unit?'selected':''}>${u}単位（${u*20}分）</option>`).join('');
-      html+=`<div style="display:grid;grid-template-columns:1fr 150px 40px;gap:8px;align-items:center;margin-bottom:8px">
-        <input type="time" value="${tempSlotPadTime(slot.time)}" onchange="updateTemporarySlotRow(${dow},${idx},'time',this.value)">
-        <select onchange="updateTemporarySlotRow(${dow},${idx},'unit',this.value)">${unitOptions}</select>
-        <button type="button" class="btn btn-sm btn-danger" style="min-width:40px;padding:8px 0" title="この時間を削除" onclick="removeTemporarySlotRow(${dow},${idx})">×</button>
-      </div>`;
-    });
-    html+='</div>';
+  const rows=[];
+  for(let dow=1;dow<=6;dow++){
+    if(isDate&&dow!==dateDow)continue;
+    (tempSlotEditor.days[dow]||[]).forEach((slot,idx)=>rows.push({dow,idx,slot}));
   }
+  rows.sort((a,b)=>a.dow-b.dow||timeMins(a.slot.time)-timeMins(b.slot.time));
+  if(!rows.length){
+    html+='<div style="font-size:13px;color:#8E8E93;padding:6px 0 10px">まだ設定されていません。下の「＋追加」から追加してください。</div>';
+  }
+  rows.forEach(({dow,idx,slot})=>{
+    const when=isDate
+      ?`${Number(dateVal.slice(5,7))}月${Number(dateVal.slice(8,10))}日${DAY_NAMES[dow]}曜日`
+      :`${DAY_NAMES[dow]}曜日`;
+    const unitOptions=[1,2,3,4,5,6].map(u=>`<option value="${u}" ${u===slot.unit?'selected':''}>${u*20}分</option>`).join('');
+    const dowSelect=isDate?'':`<select onchange="moveTemporarySlotRow(${dow},${idx},this.value)" style="width:92px">${[1,2,3,4,5,6].map(d=>`<option value="${d}" ${d===dow?'selected':''}>${DAY_NAMES[d]}曜日</option>`).join('')}</select>`;
+    html+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid #E5E5EA">
+      <span style="font-weight:600;font-size:14px;white-space:nowrap">${when}</span>
+      ${dowSelect}
+      <input type="time" value="${tempSlotPadTime(slot.time)}" onchange="updateTemporarySlotRow(${dow},${idx},'time',this.value)" style="width:118px">
+      <span style="font-size:14px">〜</span>
+      <select onchange="updateTemporarySlotRow(${dow},${idx},'unit',this.value)" style="width:86px">${unitOptions}</select>
+      <button type="button" class="btn btn-sm btn-danger" onclick="removeTemporarySlotRow(${dow},${idx})">削除</button>
+    </div>`;
+  });
+  html+=`<div style="border-top:1px solid #E5E5EA;padding:12px 0 4px">
+    <button type="button" class="btn" style="color:#007AFF;border-color:#007AFF;font-weight:700" onclick="addTemporarySlotRow(${isDate?dateDow:1})">＋追加</button>
+  </div>`;
   el.innerHTML=html;
+}
+function moveTemporarySlotRow(dow,idx,newDow){
+  const slot=(tempSlotEditor.days[dow]||[]).splice(idx,1)[0];
+  if(!slot)return;
+  const nd=Number(newDow);
+  (tempSlotEditor.days[nd]||(tempSlotEditor.days[nd]=[])).push(slot);
+  renderTemporarySlotEditor();
 }
 function addTemporarySlotRow(dow){
   const slots=tempSlotEditor.days[dow]||(tempSlotEditor.days[dow]=[]);
@@ -5165,8 +5150,9 @@ async function findTemporarySlotConflicts(therapist,month,mode,days,onlyDate='')
     const dow=parseLocalDate(ds).getDay();
     const tempFit=(days[dow]||[]).some(x=>x.time===time&&unit<=x.unit);
     if(tempFit)return false;
-    // 追加方式では通常枠に合う予約もそのまま使える
-    if(mode==='add'&&slotDefsForDay(dow,therapist).includes(time))return false;
+    // 臨時枠以外は通常枠のままなので、重なっていない通常枠の予約はそのまま使える
+    const overlapsTemp=(days[dow]||[]).some(x=>timeMins(time)<timeMins(x.time)+x.unit*20&&timeMins(x.time)<timeMins(time)+unit*20);
+    if(!overlapsTemp&&slotDefsForDay(dow,therapist).includes(time))return false;
     return true;
   }).sort((a,b)=>a.booking_date===b.booking_date?timeMins(a.time_slot)-timeMins(b.time_slot):a.booking_date.localeCompare(b.booking_date));
 }
@@ -5192,7 +5178,7 @@ async function saveTemporarySlotRule(){
   if(validationError){showErr(validationError);return;}
 
   // 既存予約の確認（合わない予約があっても、確認のうえ保存できる。既存予約は消えない）
-  const conflicts=await findTemporarySlotConflicts(th,month,tempSlotEditor.mode,days,date);
+  const conflicts=await findTemporarySlotConflicts(th,month,'add',days,date);
   if(conflicts.length){
     const lines=conflicts.slice(0,10).map(b=>{
       const d=parseLocalDate(b.booking_date);
@@ -5210,12 +5196,12 @@ async function saveTemporarySlotRule(){
   const existing=scope==='date'
     ?temporarySlotRules.find(r=>r.therapist===th&&r.date===date)
     :temporarySlotRules.find(r=>r.therapist===th&&r.month===month&&!r.date);
-  const rule={id:existing?existing.id:`temp_${th}_${date||month}`,therapist:th,month,mode:tempSlotEditor.mode,days};
+  const rule={id:existing?existing.id:`temp_${th}_${date||month}`,therapist:th,month,mode:'add',days};
   if(date)rule.date=date;
   temporarySlotRules=temporarySlotRules.filter(r=>r!==existing);
   temporarySlotRules.push(rule);
   await dbSaveSetting('temporary_slot_rules',JSON.stringify(temporarySlotRules));
-  await dbLog('admin','save_temporary_slot_rule',`${getStaffName(th)} ${date||month} 臨時リハビリ時間枠（${scope==='date'?'日付指定':'月ごと'}・${rule.mode==='add'?'指定時間以外は通常枠':'指定時間だけ'}）を保存`);
+  await dbLog('admin','save_temporary_slot_rule',`${getStaffName(th)} ${date||month} 臨時リハビリ時間枠（${scope==='date'?'日付指定':'月ごと'}・臨時枠以外は通常枠）を保存`);
   updateLastUpdated();
   loadTemporarySlotEditor();
   renderTemporarySlotRuleList();
@@ -5276,7 +5262,7 @@ function renderTemporarySlotRuleList(){
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <span style="font-size:14px;font-weight:700">${escapeHtml(getStaffName(rule.therapist))}　${when}</span>
         <span class="badge ${rule.date?'badge-blue':'badge-orange'}">${rule.date?'日付指定':'月ごと'}</span>
-        <span class="badge ${rule.mode==='add'?'badge-blue':'badge-orange'}">${rule.mode==='add'?'指定時間以外は通常枠':'指定時間だけ'}</span>
+        <span class="badge badge-blue">臨時枠以外は通常枠</span>
         <div style="flex:1"></div>
         <button class="btn btn-sm" onclick="editTemporarySlotRule('${escapeJs(rule.therapist)}','${escapeJs(rule.month)}','${escapeJs(rule.date||'')}')">編集</button>
       </div>
@@ -5597,8 +5583,6 @@ async function anRenderUnit(){
     });
     // 午後に実施済がある日は終日勤務として、午後の通常枠すべてをMAXに加える（午前も同様）。
     dates.forEach(ds=>{
-      const rule=tempRuleFor(ds,st.id);
-      if(rule&&rule.mode==='replace')return;
       const dayDone=doneRows.filter(b=>b.booking_date===ds);
       if(!dayDone.length)return;
       const hasAm=dayDone.some(b=>timeMins(normalizeTime(b.time_slot))<timeMins('12:30'));
@@ -6385,10 +6369,8 @@ async function applyBasicBookingMonth(){
       // 臨時営業日がある日は isTherapistOff が false になるため、基本表の通常の枠が休診日に入り込まないよう、
       // 実際にその枠が予約できるか（isBookableStart）も確認する。
       // 臨時リハビリ時間枠の置き換え方式の月・担当では、臨時枠に存在し2単位取れる曜日・時間だけに反映する。
-      const tempRule=tempRuleFor(ds,pat.therapist);
-      const inFrame=(tempRule&&tempRule.mode==='replace')
-        ? tempSlotsForDate(ds,pat.therapist).some(x=>x.time===pat.time&&x.unit>=2)
-        : slotDefsForDay(d.getDay(),pat.therapist).includes(pat.time);
+      const inFrame=slotDefsForDay(d.getDay(),pat.therapist).includes(pat.time)
+        ||tempSlotsForDate(ds,pat.therapist).some(x=>x.time===pat.time&&x.unit>=2);
       if(!inFrame || isTherapistOff(ds,pat.therapist) || !isBookableStart(ds,pat.therapist,pat.time,2)){
         closed++;continue;
       }
