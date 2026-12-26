@@ -267,6 +267,17 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-newyear .ny-sub{margin:3% 0 0 13%;font-size:clamp(10.5px,3vw,13.5px);font-weight:600;white-space:nowrap}
     #s-top .tp-newyear .ny-clinic{margin:3.5% 0 0 13%;font-size:clamp(9px,2.6vw,11.5px);font-weight:700;color:#35506e;white-space:nowrap}
     #s-top .tp-newyear .ny-clinic b{color:#1684cf}
+    /* 年末の感謝（2026年12月26日〜12月31日のみ表示） */
+    #s-top .tp-yearend-hero{display:none}
+    #s-top .tp-hero.tp-hero-yearend .tp-hero-text{display:none}
+    #s-top .tp-hero.tp-hero-yearend .tp-yearend-hero{display:block;position:absolute;left:0;top:0;bottom:0;width:64%;z-index:1;padding:3.5% 3% 2% 6%;background:linear-gradient(90deg,rgba(255,251,240,.96) 55%,rgba(255,251,240,.72) 82%,rgba(255,251,240,0));color:#103e70}
+    #s-top .tp-yearend-hero .ye-snow{position:absolute;left:2%;top:3%;font-size:clamp(16px,5vw,24px);color:#b98a1d}
+    #s-top .tp-yearend-hero .ye-title{display:inline-block;margin-left:11%;font-size:clamp(10.5px,3vw,13px);font-weight:700;color:#7a5a12;border:1px solid #e3cf9a;border-radius:999px;padding:1px 9px;background:rgba(255,255,255,.7)}
+    #s-top .tp-yearend-hero .ye-main{margin:2% 0 0 11%;font-size:clamp(18px,5.4vw,25px);font-weight:800;line-height:1.32;letter-spacing:.03em;white-space:nowrap}
+    #s-top .tp-yearend-hero .ye-line{margin:2.5% 0 0 11%;width:70%;height:2px;background:linear-gradient(90deg,#d4a017,transparent);border-radius:2px}
+    #s-top .tp-yearend-hero .ye-sub{margin:2.5% 0 0 11%;font-size:clamp(10.5px,3vw,13px);font-weight:600;line-height:1.45;white-space:nowrap}
+    #s-top .tp-yearend-hero .ye-clinic{margin:2.5% 0 0 11%;font-size:clamp(9px,2.6vw,11.5px);font-weight:700;color:#35506e;white-space:nowrap}
+    #s-top .tp-yearend-hero .ye-clinic b{color:#1684cf}
     #s-top .tp-clinic{display:none!important}
     #s-top .tp-hero h2{font-size:clamp(20px,5.5vw,25px);line-height:1.42;letter-spacing:.035em;color:#103e70;white-space:normal;margin:0;font-weight:750}
     #s-top .tp-hero h2 .tp-accent{color:#1684cf}
@@ -368,8 +379,16 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
         <div class="ny-clinic">藤原整形脳神経リハビリクリニック <b>WEB予約</b></div>
         <span class="ny-plum">🌸</span>
       </div>
+      <div class="tp-yearend-hero" aria-hidden="true">
+        <span class="ye-snow">❄️</span>
+        <div class="ye-title">年末のご挨拶</div>
+        <div class="ye-main">今年も大変<br>お世話になりました</div>
+        <div class="ye-line"></div>
+        <div class="ye-sub">年末年始もWEB予約は引き続き行えます<br>来年度もよろしくお願いいたします</div>
+        <div class="ye-clinic">藤原整形脳神経リハビリクリニック <b>WEB予約</b></div>
+      </div>
       <div class="tp-hero-badge">当日のWEB予約も可能！</div>
-      <script>(function(){var n=new Date();if(n>=new Date('2027-01-01T00:00:00')&&n<new Date('2027-01-16T00:00:00')){document.querySelector('#s-top .tp-hero').classList.add('tp-hero-newyear');}})();</script>
+      <script>(function(){var n=new Date(),h=document.querySelector('#s-top .tp-hero');if(n>=new Date('2026-12-26T00:00:00')&&n<new Date('2027-01-01T00:00:00')){h.classList.add('tp-hero-yearend');}else if(n>=new Date('2027-01-01T00:00:00')&&n<new Date('2027-01-16T00:00:00')){h.classList.add('tp-hero-newyear');}})();</script>
     </div>
 
     <main class="tp-main">
