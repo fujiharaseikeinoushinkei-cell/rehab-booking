@@ -255,6 +255,18 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
     #s-top .tp-hero:after{content:"";position:absolute;inset:auto 0 0;height:34px;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(234,246,255,.96));pointer-events:none}
     #s-top .tp-hero-text{left:6%;top:13%;z-index:1;color:#103e70;max-width:72%;}
     #s-top .tp-hero-badge{position:absolute;right:10px;bottom:26px;z-index:2;background:rgba(255,255,255,.88);color:#d00000;font-size:11.5px;font-weight:700;letter-spacing:.02em;white-space:nowrap;padding:4px 9px;border-radius:999px}
+    /* 年始の挨拶（2027年1月1日〜1月15日のみ表示。期間外は通常のトップ画像） */
+    #s-top .tp-newyear{display:none}
+    #s-top .tp-hero.tp-hero-newyear .tp-hero-text{display:none}
+    #s-top .tp-hero.tp-hero-newyear .tp-newyear{display:block;position:absolute;left:0;top:0;bottom:0;width:62%;z-index:1;padding:4.5% 3% 3% 6%;background:linear-gradient(90deg,rgba(255,251,240,.96) 55%,rgba(255,251,240,.72) 82%,rgba(255,251,240,0));color:#103e70}
+    #s-top .tp-newyear .ny-kadomatsu{position:absolute;left:2%;top:4%;font-size:clamp(20px,6vw,28px)}
+    #s-top .tp-newyear .ny-plum{position:absolute;left:3%;bottom:5%;font-size:clamp(14px,4vw,20px)}
+    #s-top .tp-newyear .ny-title{margin-left:13%;font-size:clamp(13px,3.8vw,17px);font-weight:800;color:#b42318;letter-spacing:.35em}
+    #s-top .tp-newyear .ny-main{margin:2% 0 0 13%;font-size:clamp(19px,5.6vw,26px);font-weight:800;line-height:1.35;letter-spacing:.03em;white-space:nowrap}
+    #s-top .tp-newyear .ny-line{margin:3% 0 0 13%;width:72%;height:2px;background:linear-gradient(90deg,#b42318,#d4a017,transparent);border-radius:2px}
+    #s-top .tp-newyear .ny-sub{margin:3% 0 0 13%;font-size:clamp(10.5px,3vw,13.5px);font-weight:600;white-space:nowrap}
+    #s-top .tp-newyear .ny-clinic{margin:3.5% 0 0 13%;font-size:clamp(9px,2.6vw,11.5px);font-weight:700;color:#35506e;white-space:nowrap}
+    #s-top .tp-newyear .ny-clinic b{color:#1684cf}
     #s-top .tp-clinic{display:none!important}
     #s-top .tp-hero h2{font-size:clamp(20px,5.5vw,25px);line-height:1.42;letter-spacing:.035em;color:#103e70;white-space:normal;margin:0;font-weight:750}
     #s-top .tp-hero h2 .tp-accent{color:#1684cf}
@@ -347,7 +359,17 @@ td{padding:9px 10px;border-bottom:1px solid #F2F2F7;color:#1C1C1E;vertical-align
         <h2>藤原整形脳神経<br>リハビリクリニック<br><span class="tp-accent">WEB予約</span></h2>
         <p>あなたの「できる」を<br>一緒に見つけるリハビリを。</p>
       </div>
+      <div class="tp-newyear" aria-hidden="true">
+        <span class="ny-kadomatsu">🎍</span>
+        <div class="ny-title">謹賀新年</div>
+        <div class="ny-main">明けまして<br>おめでとうございます</div>
+        <div class="ny-line"></div>
+        <div class="ny-sub">本年もよろしくお願いいたします</div>
+        <div class="ny-clinic">藤原整形脳神経リハビリクリニック <b>WEB予約</b></div>
+        <span class="ny-plum">🌸</span>
+      </div>
       <div class="tp-hero-badge">当日のWEB予約も可能！</div>
+      <script>(function(){var n=new Date();if(n>=new Date('2027-01-01T00:00:00')&&n<new Date('2027-01-16T00:00:00')){document.querySelector('#s-top .tp-hero').classList.add('tp-hero-newyear');}})();</script>
     </div>
 
     <main class="tp-main">
